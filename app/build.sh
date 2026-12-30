@@ -10,6 +10,7 @@ cat > $B/Contents/Info.plist <<'P'
 <key>LSUIElement</key><true/><key>NSAppleEventsUsageDescription</key><string>Spindle reads the current track and its cover to show them on your desktop.</string></dict></plist>
 P
 sed -i '' "s/VERSION/$V/g" $B/Contents/Info.plist
+strip -Sx $B/Contents/MacOS/Spindle     # leaves out the paths of the Mac it was built on
 codesign --force --sign - $B; codesign --verify --strict $B; echo "Built $PWD/$B"
 if [[ $1 == dmg ]]; then
   D=$(mktemp -d); cp -R $B $D/; ln -s /Applications $D/Applications; rm -f build/Spindle.dmg

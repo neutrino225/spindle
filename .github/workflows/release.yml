@@ -21,4 +21,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd app/build && shasum -a 256 Spindle.dmg > Spindle.dmg.sha256
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && { echo "Already released"; exit 0; }
           gh release create "$GITHUB_REF_NAME" Spindle.dmg Spindle.dmg.sha256 --verify-tag --title "Spindle ${GITHUB_REF_NAME#v}" --notes-file ../../.github/release-notes.md
