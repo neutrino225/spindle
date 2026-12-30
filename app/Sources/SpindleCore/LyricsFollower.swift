@@ -50,12 +50,12 @@ public struct PlayPoint: Equatable, Sendable {
     private func find(_ t: Track) async -> Lyrics? {
         if let k = known.first(where: { $0.track == t }) { return k.lyrics }
         guard (try? await Task.sleep(for: patience)) != nil else { return nil }      // skipping past songs asks for none of them
-        for wait in [20, 0] {
+        for wait in [4, 40, 0] {
             do {
                 let l = try await source.lyrics(for: t, duration: point?.duration)
                 if !Task.isCancelled { known = (known + [(t, l)]).suffix(Self.kept) }
                 return l
-            } catch {       // perhaps offline: once more, then not until something changes
+            } catch {       // a hiccup, or offline: twice more, then not until something changes
                 guard wait > 0, (try? await Task.sleep(for: patience * wait, tolerance: .seconds(1))) != nil else { return nil }
             }
         }

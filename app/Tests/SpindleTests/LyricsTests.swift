@@ -44,13 +44,15 @@ final class Deck: @unchecked Sendable {
     func testSearchTakesOnlyTheSameSong() throws {
         XCTAssertEqual(LyricsLibrary.plain("Paper Moon (From \"A Film\") [Live]"), "Paper Moon"); XCTAssertEqual(LyricsLibrary.plain("Low Tide - Remastered 2011"), "Low Tide"); XCTAssertEqual(LyricsLibrary.plain("(Untitled)"), "(Untitled)"); XCTAssertEqual(LyricsLibrary.plain("Lo-Fi"), "Lo-Fi")
         let t = Track(id: "1", title: "Paper Moon (From \"A Film\")", artist: "Composer", album: "")
-        XCTAssertEqual(LyricsLibrary.searches(t).map { $0.url!.absoluteString }, ["https://lrclib.net/api/search?track_name=Paper%20Moon&artist_name=Composer", "https://lrclib.net/api/search?track_name=Paper%20Moon"])
+        XCTAssertEqual(LyricsLibrary.searches(t).map { $0.url!.absoluteString }, ["https://lrclib.net/api/search?track_name=Paper%20Moon&artist_name=Composer", "https://lrclib.net/api/search?track_name=Paper%20Moon", "https://lrclib.net/api/search?q=Paper%20Moon%20Composer"])
         func pick(_ rows: [(String, String, Double?, String?)]) throws -> String? {
             let d = try JSONSerialization.data(withJSONObject: rows.map { ["trackName": $0.0, "artistName": $0.1, "duration": $0.2 as Any? ?? NSNull(), "syncedLyrics": $0.3 as Any? ?? NSNull()] as [String: Any] })
             return try LyricsLibrary.pick(d, for: t, duration: 200)?.lines.first?.text
         }
         XCTAssertNil(try pick([("Paper Moon", "Composer", 230, "[00:01]long"), ("Paper Moon Two", "Composer", 200, "[00:01]other"), ("Paper Moon", "Composer", 200, nil), ("Paper Moon", "Composer", nil, "[00:01]unknown")]), "wrong length, wrong title, no times, no length")
         XCTAssertEqual(try pick([("PAPER MOON", "Singer", 200, "[00:01]singer"), ("Paper Moon - Film Version", "Singer, Composer", 201, "[00:01]both")]), "both"); XCTAssertEqual(try pick([("Paper Moon", "Singer", 201, "[00:01]singer")]), "singer")
+        XCTAssertEqual(try pick([("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है"), ("Paper Moon", "Singer", 201, "[00:01]baarish gaati hai")]), "baarish gaati hai"); XCTAssertEqual(try pick([("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है")]), "बारिश गाती है", "better than nothing")
+        XCTAssertFalse(Lyrics(lrc: "[00:01]夜の窓")!.isInSouthAsianScript); XCTAssertTrue(Lyrics(lrc: "[00:01]کھڑکی پر بارش")!.isInSouthAsianScript)
     }
     func testLinesArriveInTurn() async {
         deck.move(to: 0.6); let f = make(WordBook(["a": words])); f.follow(state("a")); await settle(1300)
@@ -79,10 +81,10 @@ final class Deck: @unchecked Sendable {
         deck.move(to: nil); f.follow(state("x")); await settle(60); XCTAssertNil(f.words, "better none than the wrong line")
         f.follow(state("x"), at: PlayPoint(position: 1.0, time: CACurrentMediaTime())); await settle(60); XCTAssertEqual(f.words, "one", "the player's own notice will do")
     }
-    func testOfflineTriesOnceMore() async {
-        deck.move(to: 1.0); let b = WordBook(["a": words], failures: 2), f = make(b, patience: .milliseconds(5)); f.follow(state("a")); await settle(250)
-        var n = await b.asked.count; XCTAssertEqual(n, 2); XCTAssertNil(f.words)
-        await settle(200); n = await b.asked.count; XCTAssertEqual(n, 2, "then waits for something to change"); deck.move(to: 1.0)
+    func testOfflineTriesTwiceMore() async {
+        deck.move(to: 1.0); let b = WordBook(["a": words], failures: 3), f = make(b, patience: .milliseconds(5)); f.follow(state("a")); await settle(400)
+        var n = await b.asked.count; XCTAssertEqual(n, 3); XCTAssertNil(f.words)
+        await settle(200); n = await b.asked.count; XCTAssertEqual(n, 3, "then waits for something to change"); deck.move(to: 1.0)
         f.isShowing = false; f.isShowing = true; await settle(60); XCTAssertEqual(f.words, "one")
     }
     func testOutOfSightNothingIsAskedOrChanged() async {

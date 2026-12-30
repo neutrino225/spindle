@@ -25,6 +25,11 @@ public struct Lyrics: Equatable, Sendable {
         guard found.contains(where: { !$0.text.isEmpty }) else { return nil }
         lines = found.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map { Line(time: max(0, $0.element.time - shift), text: $0.element.text) }
     }
+    /// Whether the words are in an Indian script or Urdu's, rather than in English letters.
+    var isInSouthAsianScript: Bool {
+        let sung = lines.filter { !$0.text.isEmpty }
+        return sung.count { $0.text.unicodeScalars.contains { (0x900...0xDFF).contains($0.value) || (0x600...0x6FF).contains($0.value) } } * 5 > sung.count
+    }
     private static func seconds(_ s: Substring) -> Double? {
         let p = s.split(separator: ":"); guard p.count == 2, let m = Int(p[0]), let s = Double(p[1]), m >= 0, s >= 0 else { return nil }
         return Double(m) * 60 + s
@@ -52,7 +57,7 @@ public struct LyricsLibrary: LyricsSource {
     }
     /// Wider and wider. A film song may be listed under its composer, its singer or both.
     static func searches(_ t: Track) -> [URLRequest] {
-        let title = plain(t.title); return [request("search", [("track_name", title), ("artist_name", t.artist)]), request("search", [("track_name", title)])]
+        let title = plain(t.title); return [request("search", [("track_name", title), ("artist_name", t.artist)]), request("search", [("track_name", title)]), request("search", [("q", title + " " + t.artist)])]
     }
     private static func request(_ what: String, _ about: [(String, String)]) -> URLRequest {
         var u = URLComponents(string: "https://lrclib.net/api/" + what)!
@@ -63,11 +68,13 @@ public struct LyricsLibrary: LyricsSource {
     private struct Answer: Decodable { let trackName, artistName, syncedLyrics: String?, duration: Double? }
     static func read(_ d: Data) throws -> Lyrics? { try JSONDecoder().decode(Answer.self, from: d).syncedLyrics.flatMap { Lyrics(lrc: $0) } }
     /// The best of what a search found: the same title and nearly the same length, or its lines would come at the wrong time.
+    /// Hindi, Urdu and the like are often listed twice, and the version in English letters comes first.
     static func pick(_ d: Data, for t: Track, duration: Double) throws -> Lyrics? {
         let title = letters(plain(t.title)), artist = letters(t.artist)
         let fits = try JSONDecoder().decode([Answer].self, from: d).filter { a in a.syncedLyrics != nil && a.duration.map { abs($0 - duration) <= 2.5 } == true && a.trackName.map { letters(plain($0)) == title } == true }
         func known(_ a: Answer) -> Bool { letters(a.artistName ?? "").contains(artist) }
-        return fits.sorted { (known($0) ? 0 : 1, abs($0.duration! - duration)) < (known($1) ? 0 : 1, abs($1.duration! - duration)) }.lazy.compactMap { Lyrics(lrc: $0.syncedLyrics!) }.first
+        let best = fits.sorted { (known($0) ? 0 : 1, abs($0.duration! - duration)) < (known($1) ? 0 : 1, abs($1.duration! - duration)) }.compactMap { Lyrics(lrc: $0.syncedLyrics!) }
+        return best.first { !$0.isInSouthAsianScript } ?? best.first
     }
     /// The title without extras such as (From "A Film"), [Live] or - Remastered 2011.
     static func plain(_ title: String) -> String {
@@ -81,10 +88,15 @@ public struct LyricsLibrary: LyricsSource {
             let (d, r) = try await session.data(for: q), code = (r as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200 || code == 404 else { throw Failure.busy(code) }; return code == 200 ? d : nil
         }
-        if let d = try await get(Self.request(t, duration: duration)), let l = try Self.read(d) { return l }
-        guard let duration else { return nil }      // nothing to tell a likely match from a wrong one
-        for q in Self.searches(t) { if let d = try await get(q), let l = try Self.pick(d, for: t, duration: duration) { return l } }
-        return nil
+        var found = try await get(Self.request(t, duration: duration)).flatMap { try Self.read($0) }
+        guard let duration, found?.isInSouthAsianScript != false else { return found }      // without a length, nothing tells a likely match from a wrong one
+        for q in Self.searches(t) {
+            do {
+                guard let d = try await get(q), let l = try Self.pick(d, for: t, duration: duration) else { continue }
+                if !l.isInSouthAsianScript { return l }; found = found ?? l
+            } catch { if found == nil { throw error } }
+        }
+        return found
     }
 }
 
