@@ -89,3 +89,7 @@ Spindle was inspired by **[Vinyl for Mac](https://www.vinylformac.com/)** by [Sh
 - **Album covers in the pictures:** from [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Covers_of_music_albums_by_artist), public domain in the United States. The artists and labels have no connection with Spindle.
 
 Spotify and Apple Music are trademarks of their owners, who have no connection with Spindle either.
+
+## Licence
+
+Spindle is free to use, change and share under the [MIT licence](LICENSE). The album covers in the pictures aren't part of that: they belong to their artists and labels where they're still under copyright.
