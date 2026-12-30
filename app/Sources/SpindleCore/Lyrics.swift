@@ -77,7 +77,7 @@ public struct LyricsLibrary: LyricsSource {
             guard let name = a.trackName, letters(plain(name)) == title, version(name) == kind, let off = a.duration.map({ abs($0 - duration) }), off <= 45, let l = a.syncedLyrics.flatMap(Lyrics.init(lrc:)) else { return nil }
             let singer = !artist.isEmpty && letters(a.artistName ?? "").contains(artist), known = singer || !album.isEmpty && letters(plain(a.albumName ?? "")) == album
             let group = off <= 2.5 ? 0 : off <= 12 && known ? 1 : singer ? 2 : 3
-            guard group == 0 || group < 3 && l.lines.last!.time < duration else { return nil }
+            guard group == 0 || group < 3 && l.lines.last!.time < duration + 3 else { return nil }     // a release may be cut during its last line
             return (l, (group, l.isInSouthAsianScript ? 1 : 0, known ? 0 : 1, off))
         }
         return fits.min { $0.order < $1.order }.map { ($0.lyrics, $0.order.0 == 0 && $0.order.1 == 0) }

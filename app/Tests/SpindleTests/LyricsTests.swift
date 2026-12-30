@@ -55,6 +55,7 @@ final class Deck: @unchecked Sendable {
         XCTAssertEqual(try pick([("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है"), ("Paper Moon", "Singer", 201, "[00:01]baarish gaati hai")]), "baarish gaati hai"); XCTAssertEqual(try pick([("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है")]), "बारिश गाती है", "better than nothing")
         XCTAssertEqual(try pick([("Paper Moon", "Composer", 208.5, "[00:01]longer ending")]), "longer ending"); XCTAssertNil(try pick([("Paper Moon", "Stranger", 208.5, "[00:01]no")]), "too loose without the artist or album")
         XCTAssertEqual(try pick([("Paper Moon", "Composer", 235, "[00:01]far"), ("Paper Moon", "Composer", 182, "[00:01]nearer")]), "nearer"); XCTAssertNil(try pick([("Paper Moon", "Composer", 250, "[00:01]no")]))
+        XCTAssertEqual(try pick([("Paper Moon", "Composer", 207.5, "[00:01]cut in its last line\n[03:21]end")]), "cut in its last line")
         XCTAssertNil(try pick([("Paper Moon", "Composer", 208.5, "[00:01]no\n[03:25]sung after the end")])); XCTAssertNil(try pick([("Paper Moon (Reprise)", "Composer", 200, "[00:01]no"), ("Paper Moon - Lo-Fi Mix", "Composer", 200, "[00:01]no")]), "another version")
         XCTAssertEqual(try pick([("Paper Moon", "Composer", 208, "[00:01]english"), ("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है")]), "बारिश गाती है", "the right timing matters more")
         XCTAssertFalse(Lyrics(lrc: "[00:01]夜の窓")!.isInSouthAsianScript); XCTAssertTrue(Lyrics(lrc: "[00:01]کھڑکی پر بارش")!.isInSouthAsianScript)
