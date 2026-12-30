@@ -88,14 +88,36 @@ function pick(box, name, value, text, change) {
   const l = document.createElement('label'), i = Object.assign(document.createElement('input'), { type: 'radio', name, value, onchange: change }); l.append(i, text); box.append(l); return i
 }
 RECORDS.forEach(([, artist, album], n) => { pick($('crate'), 'record', n, Object.assign(new Image(), { src: `img/art${n}.webp`, width: 320, height: 320, alt: `${album} by ${artist}` }), () => { record = n; draw(); setPlaying(true) }).checked = !n })
+const walls = {}; let shown, above = 0
 for (const [id, name] of Object.entries(SCENES)) {
-  const img = Object.assign(new Image(), { loading: 'lazy', src: `img/${id}/room.webp`, alt: `The record player in ${name}`, width: 2200, height: 1430 }); $('walls').append(img); img.dataset.room = id
+  const img = Object.assign(new Image(), { alt: `The record player in ${name}`, width: 2560, height: 1664, decoding: 'async' }), box = document.createElement('div'), pic = document.createElement('picture')
+  const from = (type, media, file) => Object.assign(document.createElement('source'), { type, media, srcset: `img/${id}/${file}` }), slim = '(max-width: 760px) and (max-aspect-ratio: 9/10)'
+  img.style.backgroundImage = `url(img/${id}/room-tiny.webp)`; box.append(pic); $('walls').append(box)       // a blur of the room, until the real one is here
+  walls[id] = { box, pic, ready: () => { if (!img.src) { pic.append(from('image/avif', slim, 'room-small.avif'), from('image/webp', slim, 'room-small.webp'), from('image/avif', '', 'room.avif'), img); img.src = `img/${id}/room.webp` } return img.decode().catch(() => {}) } }
+  pic.append(img)
   pick($('picker'), 'room', id, name, () => wall(id))
 }
-function wall(id) {                            // the new room wipes across the old one
-  for (const i of $('walls').children) { i.classList.toggle('was', i.classList.contains('is') && i.dataset.room !== id); i.classList.toggle('is', i.dataset.room === id) }
+async function wall(id) {                      // the new room slides open over the old one, from the side it was picked on
+  if (id === shown) return
+  const order = Object.keys(SCENES), side = shown && order.indexOf(id) < order.indexOf(shown) ? -1 : 1, first = !shown, { box, pic, ready } = walls[id]; shown = id
+  for (const [k, w] of Object.entries(walls)) w.box.ariaHidden = k !== id
+  if (!first) await Promise.race([ready(), new Promise(r => setTimeout(r, 120))])       // never wait long: the blur can go first
+  if (id !== shown) return
+  box.style.zIndex = ++above; if (first || calm.matches) return
+  const how = { duration: 650, easing: 'cubic-bezier(.22,1,.36,1)' }
+  box.animate([{ transform: `translateX(${side * 100}%)` }, { transform: 'none' }], how); pic.animate([{ transform: `translateX(${side * -100}%)` }, { transform: 'none' }], how)
 }
-wall('city'); document.querySelector('[name=room]').checked = true
+const room = id => { document.querySelector(`[name=room][value=${id}]`).checked = true; wall(id) }
+room('city')
+const every = () => { for (const w of Object.values(walls)) w.ready() }       // fetch the rooms once the top of the page is done
+document.readyState === 'complete' ? every() : addEventListener('load', every)
+let from                                       // on a phone, swipe to the next room
+$('rooms').addEventListener('touchstart', e => { from = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null }, { passive: true })
+$('rooms').addEventListener('touchend', e => {
+  if (!from) return
+  const x = e.changedTouches[0].clientX - from[0], y = e.changedTouches[0].clientY - from[1], order = Object.keys(SCENES), next = order[order.indexOf(shown) - Math.sign(x)]
+  from = null; if (Math.abs(x) > 45 && Math.abs(x) > Math.abs(y) * 1.5 && next) room(next)
+}, { passive: true })
 
 // the example window can be moved around, by pointer or arrow keys
 const note = $('note'); let hold

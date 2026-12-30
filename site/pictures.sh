@@ -18,5 +18,5 @@ J
 echo "</script>"; } > $W/still.html
 "$C" --headless=new --user-data-dir=$W/chr --allow-file-access-from-files --hide-scrollbars --window-size=2560,1664 --virtual-time-budget=4000 --no-first-run --disable-background-networking --screenshot=$W/still.png "file://$W/still.html" 2>/dev/null & P=$!
 for i in {1..80}; do sleep .5; [[ -s $W/still.png ]] && break; done; sleep 1; kill $P 2>/dev/null || true   # Chrome can linger after the picture is written
-cwebp -quiet -m 6 -q 76 -resize 2200 0 $W/still.png -o img/$SC/room.webp
+./rooms.sh $SC $W/still.png
 cp $W/still.png ${STILL:-$W/still.png} 2>/dev/null || true
