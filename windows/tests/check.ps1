@@ -23,10 +23,12 @@ function Measure-App($what, $seconds = 20) {
 }
 function Tell($line) { $player.StandardInput.WriteLine($line); "player: $($player.StandardOutput.ReadLine())" }
 
+if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null }
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 "Windows $([Environment]::OSVersion.Version), graphics: $((Get-CimInstance Win32_VideoController).Name -join ', ')"
 & "$Tools\probe.exe" tree | Tee-Object "$Out\desktop-before.txt"; Shot '0-before'
 $i = [Diagnostics.ProcessStartInfo]::new("$Tools\Spotify.exe"); $i.UseShellExecute = $false; $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $player = [Diagnostics.Process]::Start($i)
-$app = Start-Process "$App\Spindle.exe" -PassThru
+$spindle = Start-Process "$App\Spindle.exe" -PassThru
 try {
     Expect 'the room is on the desktop' { Logged 'shown at' } 40; Expect 'Windows reports the players' { Logged 'media sessions: ready' }
     & "$Tools\probe.exe" tree | Tee-Object "$Out\desktop.txt"; Start-Sleep 2; Shot '1-quiet'; Measure-App 'nothing playing'
@@ -40,9 +42,12 @@ try {
     $n = Lines; Tell 'pause'; Expect 'the arm lifts on pause' { Logged 'arm up' $n }; Start-Sleep 3; Shot '7-paused'
     $n = Lines; Stop-Process -Name explorer -Force; Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
     Expect 'it comes back after the desktop restarts' { Logged 'shown at' $n } 60; Start-Sleep 3; Shot '8-after-restart'; & "$Tools\probe.exe" tree
-    Expect 'it is still open' { -not $app.HasExited } 1
+    Expect 'it is still open' { -not $spindle.HasExited } 1
 } finally {
-    if (-not $app.HasExited) { [void][W.U]::PostMessageW([W.U]::FindWindowW('Spindle', $null), 0x0010, [IntPtr]0, [IntPtr]0) }
-    Expect 'it quits when asked' { $app.HasExited }; $player.StandardInput.WriteLine('quit'); Start-Sleep 1; Shot '9-after-quit'; if (-not $player.HasExited) { $player.Kill() }; if (-not $app.HasExited) { $app.Kill() }
+    if ($spindle.HasExited) { "FAILED  it closed by itself: $($spindle.ExitCode)"; $script:failed++ }
+    Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Message -match 'Spindle' | ForEach-Object Message
+    Get-Content $log -ErrorAction SilentlyContinue
+    if (-not $spindle.HasExited) { [void][W.U]::PostMessageW([W.U]::FindWindowW('Spindle', $null), 0x0010, [IntPtr]0, [IntPtr]0) }
+    Expect 'it quits when asked' { $spindle.HasExited }; $player.StandardInput.WriteLine('quit'); Start-Sleep 1; Shot '9-after-quit'; if (-not $player.HasExited) { $player.Kill() }; if (-not $spindle.HasExited) { $spindle.Kill() }
 }
 if ($failed) { "$failed checks failed"; exit 1 }; 'Every check passed'

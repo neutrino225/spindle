@@ -49,10 +49,10 @@ struct Session : IInspectable {
 };
 
 /// Something Windows can call back, from any thread. Both kinds of callback pass the sender and one more value.
-struct Callback : IUnknown {
+/// Windows finds Invoke by its place, right after IUnknown's three, so nothing else here may be virtual.
+struct Callback final : IUnknown {
     const IID kind; std::function<void()> f; std::atomic<ULONG> n{1};
     Callback(const IID& k, std::function<void()> f) : kind(k), f(std::move(f)) {}
-    virtual ~Callback() = default;
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID i, void** o) override {
         if (!o) return E_POINTER;
         if (IsEqualIID(i, IID_IUnknown) || IsEqualIID(i, kind) || IsEqualIID(i, agile)) { *o = static_cast<IUnknown*>(this); AddRef(); return S_OK; }
@@ -60,10 +60,9 @@ struct Callback : IUnknown {
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return ++n; }
     ULONG STDMETHODCALLTYPE Release() override { ULONG k = --n; if (!k) delete this; return k; }
-    virtual HRESULT STDMETHODCALLTYPE Invoke(void*, void*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE Invoke(void*, void*) { f(); return S_OK; }
 };
-struct Calls final : Callback { using Callback::Callback; HRESULT STDMETHODCALLTYPE Invoke(void*, void*) override { f(); return S_OK; } };
-Com<IUnknown> callback(const IID& k, std::function<void()> f) { Com<IUnknown> c; *c.put() = new Calls(k, std::move(f)); return c; }
+Com<IUnknown> callback(const IID& k, std::function<void()> f) { Com<IUnknown> c; *c.put() = new Callback(k, std::move(f)); return c; }
 
 /// Waits for an answer, on a worker thread, for a few seconds at most.
 template <class T> Com<T> result(Operation* op, const IID& kind) {
