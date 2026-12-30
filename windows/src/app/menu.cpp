@@ -30,7 +30,7 @@ void Menu::open(MenuState s, const RECT& icon) {
     HMONITOR m = MonitorFromRect(&icon, MONITOR_DEFAULTTONEAREST); MONITORINFO i{}; i.cbSize = sizeof i; GetMonitorInfoW(m, &i);
     hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"SpindleMenu", L"Spindle", WS_POPUP | WS_CLIPCHILDREN, i.rcWork.left, i.rcWork.top, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), this); if (!hwnd) return;
     scale = float(GetDpiForWindow(hwnd)) / 96; int w = int(std::lround(MenuLayout::width * scale)), h = int(std::lround(layout->height * scale));
-    BOOL dark = theme.dark; DwmSetWindowAttribute(hwnd, 20, &dark, sizeof dark); DWORD round = 2; DwmSetWindowAttribute(hwnd, 33, &round, sizeof round);     // dark frame; round corners on Windows 11
+    frame(); DWORD round = 2; DwmSetWindowAttribute(hwnd, 33, &round, sizeof round);     // dark frame; round corners on Windows 11
     for (int n = 0; n < int(layout->rows.size()); n++) {
         const MenuRow& r = layout->rows[n]; bool song = r.item == Item::song; DWORD kind = r.item == Item::room ? BS_RADIOBUTTON : r.item == Item::battery || r.item == Item::login ? BS_CHECKBOX : BS_PUSHBUTTON;
         int x0 = int(std::lround(r.box.x * scale)), y0 = int(std::lround(r.box.y * scale)), x1 = int(std::lround((r.box.x + r.box.w) * scale)), y1 = int(std::lround((r.box.y + r.box.h) * scale));
@@ -46,6 +46,8 @@ void Menu::close() {
     if (!hwnd) return;
     HWND h = std::exchange(hwnd, nullptr); closedAt = GetTickCount64(); DestroyWindow(h); rows.clear(); layout.reset(); state = {}; picture = {}; tracking = false;     // keeps nothing while closed
 }
+void Menu::frame() { BOOL dark = theme.dark; DwmSetWindowAttribute(hwnd, 20, &dark, sizeof dark); }
+void Menu::follow() { theme = currentTheme(); frame(); redraw(); }
 void Menu::redraw() { picture = paintMenu(*layout, state, theme, scale); RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW); }
 void Menu::light(int i, bool keys) { if (state.hot == i && state.keys == keys) return; state.hot = i; state.keys = keys; redraw(); }
 void Menu::pick(int i) {
@@ -58,12 +60,6 @@ void Menu::pick(int i) {
     close(); onPick(r.item, r.index);
 }
 
-static void blit(HDC dc, const Image& i, int x, int y, int w, int h) {
-    BITMAPINFO b{}; b.bmiHeader = {sizeof(BITMAPINFOHEADER), i.w, -i.h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-    HDC from = CreateCompatibleDC(dc); void* bits = nullptr; HBITMAP m = CreateDIBSection(dc, &b, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (m && bits) { std::copy(i.px.begin(), i.px.end(), static_cast<uint8_t*>(bits)); HGDIOBJ old = SelectObject(from, m); BitBlt(dc, 0, 0, w, h, from, x, y, SRCCOPY); SelectObject(from, old); DeleteObject(m); }
-    DeleteDC(from);
-}
 LRESULT Menu::row(int i, HWND h, UINT m, WPARAM w, LPARAM l) {
     using K = MenuLayout::Key; bool song = layout->rows[i].item == Item::song;
     auto inside = [&] { RECT r; GetClientRect(h, &r); POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; return PtInRect(&r, p) != 0; };
@@ -100,6 +96,7 @@ LRESULT CALLBACK Menu::proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (s && s->hwnd == h) switch (m) {
     case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) post([s, h] { if (s->hwnd == h) s->close(); }); return 0;
     case WM_ERASEBKGND: return 1;
+    case WM_SETTINGCHANGE: case WM_DWMCOLORIZATIONCOLORCHANGED: s->follow(); return 0;       // light, dark or the accent colour, while it is open
     case WM_PAINT: { PAINTSTRUCT p; HDC dc = BeginPaint(h, &p); if (s->picture.w) blit(dc, s->picture, 0, 0, s->picture.w, s->picture.h); EndPaint(h, &p); return 0; }
     case WM_MOUSEMOVE: s->light(-1, false); return 0;
     case WM_KEYDOWN: if (!s->rows.empty()) return SendMessageW(s->rows[0], m, w, l); break;       // before any row has the focus

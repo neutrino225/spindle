@@ -19,6 +19,8 @@ public:
     bool justClosed() const { return !hwnd && GetTickCount64() - closedAt < 250; }
 private:
     HWND hwnd = nullptr; std::vector<HWND> rows; std::unique_ptr<MenuLayout> layout; MenuState state; Theme theme{}; Image picture; float scale = 1; ULONGLONG closedAt = 0; bool tracking = false;
+    void frame();
+    void follow();
     void redraw();
     void pick(int i);
     void light(int i, bool keys);

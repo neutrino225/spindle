@@ -13,12 +13,14 @@
 #endif
 
 namespace spindle {
+std::function<const std::vector<uint8_t>*(const std::string&)> Mapped::elsewhere;
 #ifdef _WIN32
 static std::wstring wide(const std::string& s) {
     std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0), 0);
     MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), int(w.size())); return w;
 }
 Mapped::Mapped(const std::string& path) {
+    if (elsewhere) if (auto* v = elsewhere(path)) { p = v->data(); n = v->size(); borrowed = true; return; }
     HANDLE f = CreateFileW(wide(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return;
     LARGE_INTEGER size{};
@@ -28,7 +30,7 @@ Mapped::Mapped(const std::string& path) {
         }
     CloseHandle(f);
 }
-Mapped::~Mapped() { if (p) UnmapViewOfFile(p); }
+Mapped::~Mapped() { if (p && !borrowed) UnmapViewOfFile(p); }
 std::vector<std::string> listFolder(const std::string& path) {
     std::vector<std::string> out; WIN32_FIND_DATAW d;
     HANDLE h = FindFirstFileW(wide(path + "/*").c_str(), &d);
@@ -42,12 +44,13 @@ std::vector<std::string> listFolder(const std::string& path) {
 }
 #else
 Mapped::Mapped(const std::string& path) {
+    if (elsewhere) if (auto* v = elsewhere(path)) { p = v->data(); n = v->size(); borrowed = true; return; }
     int f = open(path.c_str(), O_RDONLY); struct stat s;
     if (f < 0) return;
     if (!fstat(f, &s) && s.st_size > 0) { void* m = mmap(nullptr, size_t(s.st_size), PROT_READ, MAP_PRIVATE, f, 0); if (m != MAP_FAILED) { p = m; n = size_t(s.st_size); } }
     close(f);
 }
-Mapped::~Mapped() { if (p) munmap(const_cast<void*>(p), n); }
+Mapped::~Mapped() { if (p && !borrowed) munmap(const_cast<void*>(p), n); }
 std::vector<std::string> listFolder(const std::string& path) {
     std::vector<std::string> out; DIR* d = opendir(path.c_str());
     if (!d) return out;

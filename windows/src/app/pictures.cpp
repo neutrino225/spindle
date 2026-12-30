@@ -51,6 +51,7 @@ static bool hasFont(const wchar_t* name) {
 static HFONT font(float size, Weight w, bool clear) {
     static const bool eleven = hasFont(L"Segoe UI Variable Text");
     bool semi = w == Weight::semibold; const wchar_t* face = eleven ? (semi ? L"Segoe UI Variable Text Semibold" : L"Segoe UI Variable Text") : semi ? L"Segoe UI Semibold" : L"Segoe UI";
+    if (eleven && size >= 28) face = semi ? L"Segoe UI Variable Display Semib" : L"Segoe UI Variable Display";      // cut for large sizes
     return CreateFontW(-int(size + 0.5f), 0, 0, 0, semi ? FW_SEMIBOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, clear ? CLEARTYPE_QUALITY : ANTIALIASED_QUALITY, 0, face);
 }
 /// Lets GDI draw on part of a picture.
@@ -81,5 +82,11 @@ void drawSmooth(Image& on, const std::string& s) {
         int top = on.h - 48 - m.tmAscent; RECT r{5 * SongDisplay::dot, top, on.w - 5 * SongDisplay::dot, top + m.tmHeight}; SetTextColor(dc, RGB(255, 255, 255));
         DrawTextW(dc, t.c_str(), int(t.size()), &r, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX | DT_NOCLIP); SelectObject(dc, old); DeleteObject(f);
     });
+}
+void blit(HDC dc, const Image& i, int x, int y, int w, int h) {
+    BITMAPINFO b{}; b.bmiHeader = {sizeof(BITMAPINFOHEADER), i.w, -i.h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+    HDC from = CreateCompatibleDC(dc); void* bits = nullptr; HBITMAP m = CreateDIBSection(dc, &b, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (m && bits) { std::copy(i.px.begin(), i.px.end(), static_cast<uint8_t*>(bits)); HGDIOBJ old = SelectObject(from, m); BitBlt(dc, 0, 0, w, h, from, x, y, SRCCOPY); SelectObject(from, old); DeleteObject(m); }
+    DeleteDC(from);
 }
 }

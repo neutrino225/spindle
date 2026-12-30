@@ -2,6 +2,7 @@
 #include "../src/core/canvas.h"
 #include "../src/core/motion.h"
 #include "../src/core/music.h"
+#include "../src/core/pack.h"
 #include "picture.h"
 #include <cstdio>
 #include <set>
@@ -169,6 +170,24 @@ TEST(menu_staysOnTheScreen) {
     r = placeMenu({-100, 1040, -80, 1070}, {-1920, 0, 0, 1032}, 296, 340, 8); CHECK(r.x1 == -8);
 }
 TEST(menu_trayIconHasClearCorners) { for (int n : {16, 20, 24, 32}) { Image i = trayIcon(n, true); CHECK(i.w == n && i.at(0, 0)[3] == 0 && i.at(int(7.4 * n / 18), int(10.2 * n / 18))[3] == 255); } }
+
+// MARK: the installer's files
+
+#ifndef _WIN32
+TEST(packedFilesComeBackExactly) {
+    Mapped m(root + "/windows/build/host/fixtures.pack"); auto* p = static_cast<const uint8_t*>(m.data()); auto k = Pack::open(p, m.size()); CHECK(k); if (!k) return;
+    int kinds[3] = {}; uint64_t total = 0;
+    for (auto& f : k->files) { std::vector<uint8_t> b; std::string want = readFile(root + "/app/Tests/Fixtures/" + f.path); CHECK(k->read(f, b)); CHECK(std::string(b.begin(), b.end()) == want); kinds[f.kind]++; total += b.size(); }
+    CHECK(kinds[0] && kinds[2]); CHECK(total == k->total); CHECK(k->files.size() > 20); CHECK(k->find("cover.png")); CHECK(!k->find("nothing"));
+}
+TEST(aDamagedInstallerIsRefused) {
+    std::string s = readFile(root + "/windows/build/host/fixtures.pack"); std::vector<uint8_t> v(s.begin(), s.end());
+    CHECK(!Pack::open(v.data(), v.size() - 1)); CHECK(!Pack::open(v.data(), 10)); CHECK(!Pack::open(nullptr, 0)); v[25] ^= 1; CHECK(!Pack::open(v.data(), v.size())); v[25] ^= 1;
+    auto k = Pack::open(v.data(), v.size()); CHECK(k); if (!k) return;
+    unsigned seed = 7; for (auto& f : k->files) for (int i = 0; i < 6; i++) { seed = seed * 1103515245 + 12345; size_t at = f.at + (seed >> 8) % f.stored; uint8_t was = v[at]; v[at] ^= uint8_t(1 + (seed & 127)); std::vector<uint8_t> b; CHECK(!k->read(f, b)); v[at] = was; }
+}
+#endif
+TEST(crcMatchesTheStandard) { CHECK(crc32of(reinterpret_cast<const uint8_t*>("123456789"), 9) == 0xcbf43926u); }
 
 int main(int argc, char** argv) {
 #ifdef _WIN32

@@ -18,7 +18,7 @@ jobs:
       - run: ./windows/build.sh test
       - run: ./windows/build.sh
       - uses: actions/upload-artifact@v6
-        with: {name: Spindle-windows, path: windows/build/Spindle-windows.zip, retention-days: 14}
+        with: {name: Spindle-windows, path: windows/build/Spindle-Setup.exe, retention-days: 14}
       - uses: actions/upload-artifact@v6
         with: {name: tools, path: 'windows/build/win/*.exe', retention-days: 1}
   check:
@@ -31,7 +31,6 @@ jobs:
         with: {name: Spindle-windows, path: download}
       - uses: actions/download-artifact@v7
         with: {name: tools, path: tools}
-      - run: Expand-Archive download\Spindle-windows.zip app
       - name: Tests
         run: tools\tests.exe .
       - name: Build the stand-in player
@@ -40,9 +39,9 @@ jobs:
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
           cl /nologo /std:c++20 /EHsc /utf-8 windows\tests\player.cpp /Fe:tools\Spotify.exe
       - name: Menu pictures
-        run: New-Item -ItemType Directory shots; tools\probe.exe menu shots app\Spindle\Scenes site\art\0.jpg
-      - name: Open the app
-        run: windows\tests\check.ps1 -App app\Spindle -Tools tools -Art site\art -Out shots
+        run: New-Item -ItemType Directory shots; tools\probe.exe menu shots app\Sources\Spindle\Resources site\art\0.jpg; tools\probe.exe setup shots app\Sources\Spindle\Resources
+      - name: Install, run and remove the app
+        run: windows\tests\check.ps1 -Setup download\Spindle-Setup.exe -Tools tools -Art site\art -Out shots
       - uses: actions/upload-artifact@v6
         if: always()
         with: {name: shots, path: shots, retention-days: 14}

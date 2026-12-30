@@ -27,13 +27,15 @@ public:
     explicit Mapped(const std::string& path);
     ~Mapped();
     Mapped(Mapped&& o) noexcept { *this = std::move(o); }
-    Mapped& operator=(Mapped&& o) noexcept { std::swap(p, o.p); std::swap(n, o.n); return *this; }
+    Mapped& operator=(Mapped&& o) noexcept { std::swap(p, o.p); std::swap(n, o.n); std::swap(borrowed, o.borrowed); return *this; }
     Mapped(const Mapped&) = delete;
     const void* data() const { return p; }
     size_t size() const { return n; }
+    /// Looked in first, for files that are not on disk. The installer reads its scene this way.
+    static std::function<const std::vector<uint8_t>*(const std::string& path)> elsewhere;
 private:
     const void* p = nullptr;
-    size_t n = 0;
+    size_t n = 0; bool borrowed = false;
 };
 
 /// Paths are UTF-8 everywhere in core.
