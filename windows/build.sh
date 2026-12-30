@@ -27,7 +27,7 @@ if ! command -v $T-g++-posix >/dev/null; then
 fi
 O=$B/win; mkdir -p $O; P=()
 # No paths of this computer, no debug details, and only the parts that are used.
-F="-std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-unknown-pragmas -Wno-cast-function-type -Wno-array-bounds -ffunction-sections -fdata-sections -fno-ident -municode -DUNICODE -D_UNICODE"
+F="-std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-unknown-pragmas -Wno-cast-function-type -Wno-array-bounds -ffunction-sections -fdata-sections -fno-ident -s -municode -DUNICODE -D_UNICODE"
 for f in $CORE; do $T-g++-posix $F -c src/core/$f.cpp -o $O/$f.o & P+=($!); done
 for f in $APP main; do $T-g++-posix $F -c src/app/$f.cpp -o $O/$f.o & P+=($!); done
 for f in tests probe; do $T-g++-posix $F -c tests/$f.cpp -o $O/$f.o & P+=($!); done
@@ -39,10 +39,10 @@ $T-g++-posix $F -mconsole "${C[@]}" $O/probe.o $O/spindle.res -o $O/probe.exe $L
 $T-g++-posix ${F/-municode/} -mconsole "${C[@]}" $O/tests.o -o $O/tests.exe $L & P+=($!)
 all "${P[@]}"
 
-# Linking with -s breaks some calls (binutils 2.40 to 2.42), so names come off afterwards, and no call may leave the program.
+# A call that leaves the program is one the compiler believed could never happen. It would crash, so stop here.
 for e in Spindle probe tests; do
-  $T-strip $O/$e.exe
-  ! $T-objdump -d --no-show-raw-insn $O/$e.exe | grep -qE '(call|jmp) +0x1000[0-9a-f]{5}$' || { echo "$e.exe has a broken call"; exit 1; }
+  N=$($T-objdump -d --no-show-raw-insn $O/$e.exe | awk '/(call|jmp) +0x[0-9a-f]+$/ && $NF !~ /^0x14/' | wc -l)
+  [[ $N -eq 0 ]] || { echo "$e.exe has $N broken calls"; exit 1; }
 done
 
 D=$B/Spindle; rm -rf $D; mkdir -p $D; cp $O/Spindle.exe $D/; cp -R ../app/Sources/Spindle/Resources $D/Scenes; cp ../LICENSE $D/Licence.txt; find $D -name .DS_Store -delete
