@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spindle, a record player for your Mac</title>
-<meta name="description" content="Spindle is a record player that lives on your Mac’s desktop and plays along with Spotify and Apple Music. It’s free.">
+<title>Spindle, a record player for your desktop</title>
+<meta name="description" content="Spindle is a record player that lives on your desktop and plays along with Spotify and Apple Music. Free, for Mac and Windows.">
 <meta name="theme-color" content="#0b0505">
 <link rel="canonical" href="https://spindle-mac.vercel.app/">
-<meta property="og:title" content="Spindle, a record player for your Mac">
-<meta property="og:description" content="It lives on your desktop and plays along with Spotify and Apple Music. Free.">
+<meta property="og:title" content="Spindle, a record player for your desktop">
+<meta property="og:description" content="It plays along with Spotify and Apple Music. Free, for Mac and Windows.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://spindle-mac.vercel.app/">
 <meta property="og:image" content="https://spindle-mac.vercel.app/share.jpg">
@@ -36,6 +36,7 @@
       <div class="stage" id="stage" aria-hidden="true">
         <picture><source media="(max-width:760px)" srcset="img/city/base-small.webp"><img id="base" src="img/city/base.webp" width="1920" height="1248" alt=""></picture>
         <div class="layer" id="now"></div>
+        <div id="glass"></div>
         <canvas id="display" width="1424" height="104"></canvas>
         <div class="layer" id="arm"></div>
         <div id="plane"><div id="label"></div></div>
@@ -54,7 +55,7 @@
 
     <div class="open wrap on" data-chapter="0">
       <h1><span><i>Put a record on.</i></span></h1>
-      <p class="lead">Spindle is a record player that lives on your Mac’s desktop and plays along with Spotify and Apple Music.</p>
+      <p class="lead">Spindle is a record player that lives on your desktop and plays along with Spotify and Apple Music.</p>
       <div class="buy"><a class="button" href="#get">Download, it’s free</a></div>
     </div>
     <div class="chapter left" data-chapter="1">
@@ -74,13 +75,17 @@
     <div class="chapter low" data-chapter="4">
       <h2>The song glows on the front.</h2>
     </div>
+    <div class="chapter right" data-chapter="5">
+      <h2>And the words are on the window.</h2>
+      <p>Turn on lyrics and each line appears as it’s sung. In Golden Hour it’s sunlight on the desk, and in Lamplight a glow on the wall.</p>
+    </div>
   </div>
   <i class="stop" id="how"></i>
 </section>
 
 <section class="rest wrap" id="battery">
   <h2>Easy on your battery.</h2>
-  <p class="lead">Spindle itself uses about 0.1% of one CPU core, and it knows when to stop.</p>
+  <p class="lead">On a Mac, Spindle itself uses about 0.1% of one CPU core, and it knows when to stop.</p>
   <ul class="discs" id="discs">
     <li><div class="disc on"><div></div></div><h3>Plugged in</h3><p>Spins all song long.</p></li>
     <li><div class="disc ten"><div></div><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49"/></svg></div><h3>On battery</h3><p>Spins for ten seconds, then rests. <button id="again" type="button">Try it</button></p></li>
@@ -102,8 +107,9 @@
     <img src="icon.svg" width="128" height="128" alt="">
     <h2>Spindle is free.</h2>
     <p class="lead">No account, no ads, nothing to sign in to.</p>
-    <a class="button" data-download href="https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg">Download for Mac</a>
-    <p class="fine">For Apple silicon, macOS 14 or later. You can also <a href="https://github.com/neutrino225/spindle">read the code</a>.</p>
+    <div class="both"><a class="button" data-download href="https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg">Download for Mac</a>
+    <a class="button line" data-windows href="https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe">Download for Windows</a></div>
+    <p class="fine">Mac: Apple silicon, macOS 14 or later. Windows: 10 or 11, 64‑bit. Lyrics are only on Mac for now. You can also <a href="https://github.com/neutrino225/spindle">read the code</a>.</p>
   </div>
 </section>
 
@@ -124,6 +130,7 @@
       <h3>Play something</h3><p>Click Allow when your Mac asks. That’s how Spindle sees the song and its cover.</p>
     </li>
   </ol>
+  <p class="lead also">On Windows, click More info, then Run anyway. That’s the whole introduction.</p>
 </section>
 
 <section class="give" id="donate" hidden>
@@ -139,14 +146,14 @@
   <h2>Quick questions</h2>
   <dl>
     <div><dt>Does it play the music?</dt><dd>No, Spotify or Apple Music does.</dd></div>
-    <div><dt>Which screen does it use?</dt><dd>Your monitor, or your Mac’s own if there isn’t one.</dd></div>
-    <div><dt>What does it know?</dt><dd>Only what’s playing. It goes online just for covers.</dd></div>
+    <div><dt>Which screen does it use?</dt><dd>Your monitor, or your computer’s own if there isn’t one.</dd></div>
+    <div><dt>What does it know?</dt><dd>Only what’s playing. It goes online for covers and, if you turn them on, lyrics from <a href="https://lrclib.net/">LRCLIB</a>.</dd></div>
   </dl>
 </section>
 </main>
 
 <footer class="wrap">
-  <p><b>Thanks to</b><a href="https://www.vinylformac.com/">Vinyl for Mac</a> by Shiv Shanmugam, which inspired this. It’s a polished app with more scenes and synced lyrics. Spindle is a separate project and shares none of its code or images.</p>
+  <p><b>Thanks to</b><a href="https://www.vinylformac.com/">Vinyl for Mac</a> by Shiv Shanmugam, which inspired this. It’s a polished app with more scenes. Spindle is a separate project and shares none of its code or images.</p>
   <p><b>Album covers</b><i>Just As I Am</i>, <i>Highway 61 Revisited</i>, <i>Led Zeppelin</i> and <i>Pet Sounds</i>, from <a href="https://commons.wikimedia.org/wiki/Category:Covers_of_music_albums_by_artist">Wikimedia Commons</a>, public domain in the United States. The artists and labels have no connection with Spindle.</p>
   <p><b>Rooms</b><a href="https://commons.wikimedia.org/wiki/File:City_of_lights_(Unsplash).jpg">City of lights</a> by Luca Bravo, <a href="https://commons.wikimedia.org/wiki/File:Union_Street,_Park_Slope,_Brooklyn.jpg">Union Street</a> by CityLimitsJunction, and models from <a href="https://polyhaven.com/">Poly Haven</a>.</p>
 </footer>

@@ -1,5 +1,6 @@
 // The Chip in section stays hidden until DONATE has a link.
 const DOWNLOAD = 'https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg'
+const WINDOWS = 'https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe'
 const DONATE = ''
 
 const SCENES = { city: 'Night City', gold: 'Golden Hour', dusk: 'Lamplight' }          // the first one is shown first
@@ -9,6 +10,8 @@ const view = $('view'), chapters = [...document.querySelectorAll('[data-chapter]
 let scene = 'city', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
 
 for (const a of document.querySelectorAll('[data-download]')) a.href = DOWNLOAD
+for (const a of document.querySelectorAll('[data-windows]')) a.href = WINDOWS
+if (/Windows/.test(navigator.userAgent)) { const [mac, win] = $('get').querySelectorAll('.button'); win.classList.remove('line'); mac.classList.add('line'); mac.before(win) }     // your own computer first
 if (DONATE) { $('donate').hidden = false; document.querySelector('[data-donate]').href = DONATE }
 
 // The camera. Each stop is a scale and the point of the 1920 by 1248 scene that sits at a given place on screen.
@@ -16,14 +19,14 @@ function stops() {
   const w = view.clientWidth, h = view.clientHeight, stop = (k, x, y, sx, sy) => ({ k, x: sx - x * k, y: sy - y * k })
   if (narrow.matches) {
     const k = w / 1160, wide = stop(k, 660, 1040, w / 2, h - 235)
-    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5), stop(w / 560, 985, 810, w / 2, h * .33), stop(w / 620, 350, 760, w / 2, h * .31), stop(w / 660, 912, 1005, w / 2, h * .4)]
+    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5), stop(w / 560, 985, 810, w / 2, h * .33), stop(w / 620, 350, 760, w / 2, h * .31), stop(w / 660, 912, 1005, w / 2, h * .4), stop(Math.max(w / 800, h * .31 / 520), 606, 529, w / 2, h * .31)]
   }
   const k = Math.min(Math.max(w / 1920, h / 1248), h * .54 / 542), wide = { k, x: (w - 1920 * k) / 2, y: Math.max(h - 1248 * k, Math.min(0, h - 130 - 1040 * k)) }
-  return [wide, wide, stop(Math.max(w / 960, h / 600), 985, 830, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 350, 760, w * .305, h * .5), stop(Math.max(w / 830, h / 560), 912, 1005, w / 2, h * .4)]
+  return [wide, wide, stop(Math.max(w / 960, h / 600), 985, 830, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 350, 760, w * .305, h * .5), stop(Math.max(w / 830, h / 560), 912, 1005, w / 2, h * .4), stop(Math.max(w / 1500, h / 860), 606, 529, w * .31, h * .5)]
 }
 const mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * t * (t * (6 * t - 15) + 10)
 function camera() {                            // hold at each stop, travel between them
-  const s = stops(), w = view.clientWidth, h = view.clientHeight, i = Math.min(3, Math.floor(pos)), t = ease(Math.max(0, Math.min(1, (pos - i - .22) / .56)))
+  const s = stops(), w = view.clientWidth, h = view.clientHeight, i = Math.min(4, Math.floor(pos)), t = ease(Math.max(0, Math.min(1, (pos - i - .22) / .56)))
   const a = s[i], b = s[i + 1], k = a.k * (b.k / a.k) ** t, u = Math.abs(b.k - a.k) < 1e-4 ? t : (k - a.k) / (b.k - a.k)
   $('stage').style.transform = `translate(${mix(a.x, b.x, u)}px,${mix(a.y, b.y, u)}px) scale(${k})`
   const m = i === 0 ? t : i === 1 ? 1 - t : 0, lens = $('lens').style       // how far the view has pulled back to show the Mac
@@ -37,13 +40,24 @@ function chapter(n) {
   for (const c of chapters) c.classList.toggle('on', +c.dataset.chapter === n)
   if (n === 2 && from >= 0 && !calm.matches) { setPlaying(false); setTimeout(() => at === 2 && setPlaying(true), 1000) }       // show the needle going down
   else if (from >= 0 && !playing && n !== 2) setPlaying(true)
+  sing()
+}
+// Lyrics on the window: pictures of the app's own writing, each laid over the last
+const lines = [0, 1, 2].map(() => Object.assign(new Image(), { alt: '' })); let line = 0, singing
+function sing() {
+  if (at >= 3 && !lines[0].src) lines.forEach((l, n) => { l.src = `img/city/lyric${n}.webp` })
+  clearInterval(singing); if (at !== 5 || away || document.hidden) return
+  if (!$('glass').firstChild) $('glass').append(lines[0])
+  if (!calm.matches) singing = setInterval(async () => {
+    const l = lines[(line + 1) % 3]; await l.decode().catch(() => {}); line = lines.indexOf(l); $('glass').append(l); l.animate([{ opacity: 0 }, { opacity: 1 }], 500)
+  }, 2800)
 }
 function step() {                              // follow the scroll with a little weight, and stop when settled
   pos += (goal - pos) * .14; if (Math.abs(goal - pos) < .0008) { pos = goal; running = false } else requestAnimationFrame(step)
   camera()
 }
 function scrolled() {
-  const r = $('story').getBoundingClientRect(); view.classList.toggle('left-behind', r.bottom < innerHeight * .9); goal = Math.max(0, Math.min(1, -r.top / (r.height - innerHeight))) * 4
+  const r = $('story').getBoundingClientRect(); view.classList.toggle('left-behind', r.bottom < innerHeight * .9); goal = Math.max(0, Math.min(1, -r.top / (r.height - innerHeight))) * 5
   if (calm.matches) { pos = Math.round(goal); return camera() }
   if (!running && goal !== pos) { running = true; requestAnimationFrame(step) }
 }
@@ -135,6 +149,6 @@ ten.addEventListener('animationend', e => { if (e.animationName === 'ten') ten.c
 let begun; new IntersectionObserver(([e]) => { $('discs').classList.toggle('seen', e.isIntersecting); if (e.isIntersecting && !begun) { begun = true; song() } }, { threshold: .4 }).observe($('discs'))
 
 $('play').onclick = () => setPlaying(!playing)
-addEventListener('scroll', scrolled, { passive: true }); new ResizeObserver(() => { scrolled(); camera() }).observe(view); document.addEventListener('visibilitychange', spin)
-new IntersectionObserver(([e]) => { away = !e.isIntersecting; spin() }).observe(view)
+addEventListener('scroll', scrolled, { passive: true }); new ResizeObserver(() => { scrolled(); camera() }).observe(view); document.addEventListener('visibilitychange', () => { spin(); sing() })
+new IntersectionObserver(([e]) => { away = !e.isIntersecting; spin(); sing() }).observe(view)
 scrolled(); pos = goal; camera(); load('city').then(() => setTimeout(() => playing || at === 2 || setPlaying(true), 1100))

@@ -30,7 +30,7 @@ p{color:var(--dust)}.lead{font-size:var(--lead);line-height:1.45;color:var(--bon
 .nav nav{display:flex;gap:2rem;margin:0 2rem 0 auto;font:500 1rem/1 var(--head)}.nav nav a{padding:.9rem 0;text-decoration:none}.nav nav a:hover{text-decoration:underline}
 
 /* the pinned scene */
-.story{position:relative;height:620svh}
+.story{position:relative;height:750svh}
 .stop{position:absolute;top:130svh}
 .view{position:sticky;top:0;height:100svh;overflow:hidden;background:var(--glow)}
 .lens{position:absolute;inset:0;overflow:hidden;background:var(--black)}
@@ -43,11 +43,12 @@ p{color:var(--dust)}.lead{font-size:var(--lead);line-height:1.45;color:var(--bon
 #label{border-radius:50%;background-size:cover;-webkit-mask:radial-gradient(closest-side,#000 97%,#0000);mask:radial-gradient(closest-side,#000 97%,#0000)}
 #edge{inset:-2px;background:linear-gradient(90deg,var(--black),transparent 5% 95%,var(--black)),linear-gradient(var(--black),transparent 14% 88%,var(--black))}
 #edge,#now{transition:opacity .4s}
+#glass{left:226.5px;top:306.75px;width:759px;height:444px;opacity:0;transition:opacity .5s}[data-at="5"] #glass{opacity:1;transition-duration:1.4s}#glass img{position:absolute;inset:0;width:100%;height:100%}
 .scrim{position:absolute;pointer-events:none;opacity:0;transition:opacity .6s}
 .scrim.top{inset:0 0 auto;height:46%;background:linear-gradient(var(--black),color-mix(in srgb,var(--black) 62%,transparent) 55%,transparent)}
 .scrim.foot{inset:auto 0 0;height:22%;background:linear-gradient(transparent,color-mix(in srgb,var(--rust) 78%,var(--black)))}
 .scrim.side{inset:0;background:linear-gradient(90deg,transparent 34%,color-mix(in srgb,var(--black) 88%,transparent) 62%,var(--black))}
-[data-at="0"] :is(.top,.foot),[data-at="2"] .side,[data-at="3"] .side,[data-at="4"] .foot{opacity:1}
+[data-at="0"] :is(.top,.foot),[data-at="2"] .side,[data-at="3"] .side,[data-at="5"] .side,[data-at="4"] .foot{opacity:1}
 [data-at="4"] .foot{height:58%;background:linear-gradient(transparent,var(--black) 62%)}
 
 /* words over the scene: one set at a time */
@@ -107,7 +108,7 @@ h1 span{display:block;overflow:hidden;padding:.06em .08em .14em 0}h1 i{display:b
 .get{position:relative;min-height:112svh;display:grid;align-items:center;overflow:hidden}
 .get::before{content:"";position:absolute;inset:0;background:var(--glow);transform-origin:50% 100%}
 .get .wrap{position:relative;display:grid;justify-items:center;text-align:center;gap:1.75rem;padding-block:7rem 16rem}
-.get h2{font-size:var(--huge);letter-spacing:-.055em;line-height:1}.get .lead{margin-top:-.25rem}.get .button{min-height:4rem;padding-inline:2.75rem;font-size:1.25rem}.get .fine{font-size:1rem;color:var(--bone)}
+.get h2{font-size:var(--huge);letter-spacing:-.055em;line-height:1}.get .lead{margin-top:-.25rem}.get .button{min-height:4rem;padding-inline:2.75rem;font-size:1.25rem}.get .fine{max-width:34em;font-size:1rem;color:var(--bone);text-wrap:balance}.both{display:flex;flex-wrap:wrap;justify-content:center;gap:1rem}
 @supports (animation-timeline:view()){
   .get::before{animation:dawn linear both;animation-timeline:view();animation-range:entry 20% cover 52%}@keyframes dawn{from{transform:scaleY(.35)}}
   .walls{animation:drift linear both;animation-timeline:view()}@keyframes drift{from{transform:translateY(-9%)}to{transform:translateY(9%)}}.walls{inset:-9% 0;height:118%}
@@ -117,6 +118,7 @@ h1 span{display:block;overflow:hidden;padding:.06em .08em .14em 0}h1 i{display:b
 .hello{display:grid;grid-template-columns:7fr 5fr;gap:clamp(3rem,7svh,5rem) 4rem;align-items:end;padding-block:var(--gap)}
 ol{list-style:none;grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(1.25rem,2.6vw,2.75rem)}
 ol h3{margin:1.6rem 0 .5rem}ol li>p{max-width:23em}
+.also{grid-column:1/-1}
 .pic{height:clamp(15rem,20vw,19rem);display:flex;align-items:center;justify-content:center;gap:12%;border-radius:1.25rem;background:linear-gradient(to top,color-mix(in srgb,var(--rust) 70%,var(--oxblood)),var(--oxblood) 75%)}
 .drop img{width:32%;max-width:7.5rem;height:auto}.drop svg{width:34%;max-width:8.5rem}
 .pane{width:min(82%,19rem);display:grid;grid-template-columns:1fr 1fr;gap:.9rem;padding:1.3rem 1.4rem 1.4rem;border-radius:.9rem;background:var(--black);box-shadow:0 1.5rem 3rem -.75rem var(--black),0 0 0 1px var(--rust);font:500 1rem/1.35 "Helvetica Neue",sans-serif}
@@ -146,7 +148,7 @@ footer{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem clamp(1.5rem,5v
   .rest,.hello,ol,dl,footer{grid-template-columns:minmax(0,1fr)}.hello{gap:1.75rem}ol{gap:3rem;margin-top:1.5rem}.pic{height:15rem}.give .disc{top:auto;bottom:-13rem;translate:none;right:-7rem;width:24rem}.give .wrap{padding-bottom:15rem}.rest{gap:1.75rem}.rest .lead{margin-top:-.75rem}
   .discs{grid-template-columns:1fr;gap:2.25rem;margin-top:2rem}.discs li{display:grid;grid-template-columns:7.5rem 1fr;column-gap:1.5rem;align-content:center}.disc{grid-row:1/3;margin:0}.discs h3{align-self:end}
   .walls img{object-position:46% 100%;background-position:46% 100%}.chapter.left{top:62svh;bottom:auto}.chapter.low{bottom:13svh}#picker{gap:.5rem}#picker label{flex:1 1 auto;justify-content:center;padding-inline:.5rem;font-size:1rem;white-space:nowrap}
-  .get .wrap{padding-bottom:14rem}
+  .get .wrap{padding-bottom:14rem}.get .button{padding-inline:1.75rem;font-size:1.1875rem}.get .lead{text-wrap:balance}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}
