@@ -9,3 +9,4 @@ __pycache__/
 *.blend1
 # downloaded source files, listed in scene/README.md
 scene/assets/
+.vercel/

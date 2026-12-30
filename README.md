@@ -6,7 +6,7 @@
 
 **A record player that lives on your Mac's desktop and plays along with Spotify and Apple Music.**
 
-[**Download for Mac**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg) &nbsp; | &nbsp; [Website](https://neutrino225.github.io/spindle/) &nbsp; | &nbsp; [Releases](https://github.com/neutrino225/spindle/releases)
+[**Download for Mac**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg) &nbsp; | &nbsp; [Website](https://spindle-mac.vercel.app/) &nbsp; | &nbsp; [Releases](https://github.com/neutrino225/spindle/releases)
 
 [![Build](https://github.com/neutrino225/spindle/actions/workflows/build.yml/badge.svg)](https://github.com/neutrino225/spindle/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/neutrino225/spindle?color=7f372b)](https://github.com/neutrino225/spindle/releases/latest)
