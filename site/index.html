@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spindle, a record player for your Mac</title>
+<meta name="description" content="Spindle is a record player that lives on your Mac’s desktop and plays along with Spotify and Apple Music. It’s free.">
+<meta name="theme-color" content="#0b0505">
+<link rel="canonical" href="https://neutrino225.github.io/spindle/">
+<meta property="og:title" content="Spindle, a record player for your Mac">
+<meta property="og:description" content="It lives on your desktop and plays along with Spotify and Apple Music. Free.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://neutrino225.github.io/spindle/">
+<meta property="og:image" content="https://neutrino225.github.io/spindle/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<link rel="preload" as="image" href="img/city/base.webp" media="(min-width:761px)" fetchpriority="high">
+<link rel="preload" as="image" href="img/city/base-small.webp" media="(max-width:760px)" fetchpriority="high">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#get">Skip to download</a>
+<header class="nav">
+  <a class="brand" href="#top"><svg viewBox="0 0 18 18" width="28" height="28" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.4" cy="10.2" r="5.9" stroke-width="1.5"/><circle cx="7.4" cy="10.2" r="1.7" fill="currentColor" stroke="none"/><circle cx="15.4" cy="2.9" r="1.5" fill="currentColor" stroke="none"/><path d="M15.4 3V9.6L12.7 12.6" stroke-width="1.6"/></svg>Spindle</a>
+  <nav aria-label="Page"><a href="#how">How it works</a><a href="#battery">Battery</a><a href="#rooms">Rooms</a><a href="#questions">Questions</a></nav>
+  <a class="button small" href="#get">Download</a>
+</header>
+
+<main id="top">
+<!-- One pinned scene. Scrolling moves the camera from chapter to chapter. -->
+<section class="story" id="story">
+  <div class="view" id="view" data-at="0">
+    <div class="lens" id="lens">
+      <div class="stage" id="stage" aria-hidden="true">
+        <picture><source media="(max-width:760px)" srcset="img/city/base-small.webp"><img id="base" src="img/city/base.webp" width="1920" height="1248" alt=""></picture>
+        <div class="layer" id="now"></div>
+        <canvas id="display" width="1424" height="104"></canvas>
+        <div class="layer" id="arm"></div>
+        <div id="plane"><div id="label"></div></div>
+        <img class="layer" id="shade" src="img/city/shade.webp" alt="">
+        <div id="edge"></div>
+      </div>
+      <div class="desk" id="desk">
+        <div class="menubar" aria-hidden="true"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span><i></i><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.4" cy="10.2" r="5.9" stroke-width="1.5"/><circle cx="7.4" cy="10.2" r="1.7" fill="currentColor" stroke="none"/><circle cx="15.4" cy="2.9" r="1.5" fill="currentColor" stroke="none"/><path d="M15.4 3V9.6L12.7 12.6" stroke-width="1.6"/></svg><span>Wed 21:41</span></div>
+        <div class="note" id="note" tabindex="0" role="group" aria-label="Example app window. Drag it, or move it with the arrow keys. The record player stays behind it.">
+          <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p><b>Tonight</b>Answer Sam<br>Book the train<br>Drag this window around</p>
+        </div>
+      </div>
+    </div>
+    <div class="scrim top"></div><div class="scrim foot"></div><div class="scrim side"></div>
+
+    <div class="open wrap on" data-chapter="0">
+      <h1><span><i>Put a record on.</i></span></h1>
+      <p class="lead">Spindle is a record player that lives on your Mac’s desktop and plays along with Spotify and Apple Music.</p>
+      <div class="buy"><a class="button" href="#get">Download, it’s free</a></div>
+    </div>
+    <div class="chapter left" data-chapter="1">
+      <h2>It lives behind your work.</h2>
+      <p>Under your windows, under your icons, never on top. Clicks pass straight through to the desktop.</p>
+    </div>
+    <div class="chapter right" data-chapter="2">
+      <h2>Press play and the needle drops.</h2>
+      <p>Start a song in Spotify or Apple Music and the arm swings over. Pause, and it lifts away.</p>
+      <button class="button line" id="play" type="button">Lift the needle</button>
+    </div>
+    <div class="chapter right" data-chapter="3">
+      <h2>Your album comes out of its sleeve.</h2>
+      <p>The cover leans beside the player and becomes the label on the record, lit by the same lamp.</p>
+      <fieldset class="crate" id="crate"><legend>Put on another one</legend></fieldset>
+    </div>
+    <div class="chapter low" data-chapter="4">
+      <h2>The song glows on the front.</h2>
+    </div>
+  </div>
+  <i class="stop" id="how"></i>
+</section>
+
+<section class="rest wrap" id="battery">
+  <h2>Easy on your battery.</h2>
+  <p class="lead">Spindle itself uses about 0.1% of one CPU core, and it knows when to stop.</p>
+  <ul class="discs" id="discs">
+    <li><div class="disc on"><div></div></div><h3>Plugged in</h3><p>Spins all song long.</p></li>
+    <li><div class="disc ten"><div></div><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49"/></svg></div><h3>On battery</h3><p>Spins for ten seconds, then rests. <button id="again" type="button">Try it</button></p></li>
+    <li><div class="disc"><div></div></div><h3>Behind a window</h3><p>Waits for you.</p></li>
+  </ul>
+</section>
+
+<section class="rooms" id="rooms">
+  <div class="walls" id="walls"></div>
+  <div class="wrap">
+    <h2>Pick a room.</h2>
+    <p class="lead">Same player, different evening. Switch any time from the menu bar.</p>
+    <fieldset id="picker"><legend>Room</legend></fieldset>
+  </div>
+</section>
+
+<section class="get" id="get">
+  <div class="wrap">
+    <img src="icon.svg" width="128" height="128" alt="">
+    <h2>Spindle is free.</h2>
+    <p class="lead">No account, no ads, nothing to sign in to.</p>
+    <a class="button" data-download href="https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg">Download for Mac</a>
+    <p class="fine">For Apple silicon, macOS 14 or later. You can also <a href="https://github.com/neutrino225/spindle">read the code</a>.</p>
+  </div>
+</section>
+
+<section class="hello wrap" id="opening">
+  <h2>Say hello to your&nbsp;Mac.</h2>
+  <p class="lead">Macs are shy around new apps, and Apple hasn’t checked this one yet. A quick introduction and you’re listening.</p>
+  <ol>
+    <li>
+      <div class="pic drop" aria-hidden="true"><img src="icon.svg" width="128" height="128" alt=""><svg viewBox="0 0 120 96"><path d="M4 18a8 8 0 0 1 8-8h28l10 10h58a8 8 0 0 1 8 8v56a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="var(--rust)"/><path d="M4 34h112v50a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="var(--ember)"/><path d="M60 47 47 76M60 47l13 29M50 67h20" fill="none" stroke="var(--rust)" stroke-width="5" stroke-linecap="round"/></svg></div>
+      <h3>Drop it in Applications</h3><p>Then open it. Your Mac will say it doesn’t know Spindle. Click Done.</p>
+    </li>
+    <li>
+      <div class="pic" aria-hidden="true"><div class="pane"><b>Privacy &amp; Security</b><p>“Spindle” was blocked to protect your Mac.</p><span class="key">Open Anyway</span></div></div>
+      <h3>Vouch for it</h3><p>In System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway.</p>
+    </li>
+    <li>
+      <div class="pic" aria-hidden="true"><div class="pane ask"><img src="icon.svg" width="128" height="128" alt=""><p>“Spindle” wants access to control “Spotify”.</p><span>Don’t Allow</span><span class="key">Allow</span></div></div>
+      <h3>Play something</h3><p>Click Allow when your Mac asks. That’s how Spindle sees the song and its cover.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="give" id="donate" hidden>
+  <div class="wrap">
+    <h2>Like having it around?</h2>
+    <p class="lead">Spindle is free, and a thank-you is always welcome. The first $99 goes to Apple’s yearly fee, so the next person can skip the introductions.</p>
+    <a class="button" data-donate href="#donate">Chip in</a>
+  </div>
+  <div class="disc" aria-hidden="true"><div></div></div>
+</section>
+
+<section class="ask-us wrap" id="questions">
+  <h2>Quick questions</h2>
+  <dl>
+    <div><dt>Does it play the music?</dt><dd>No, Spotify or Apple Music does.</dd></div>
+    <div><dt>Which screen does it use?</dt><dd>Your monitor, or your Mac’s own if there isn’t one.</dd></div>
+    <div><dt>What does it know?</dt><dd>Only what’s playing. It goes online just for covers.</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer class="wrap">
+  <p><b>Thanks to</b><a href="https://www.vinylformac.com/">Vinyl for Mac</a> by Shiv Shanmugam, which inspired this. It’s a polished app with more scenes and synced lyrics. Spindle is a separate project and shares none of its code or images.</p>
+  <p><b>Album covers</b><i>Just As I Am</i>, <i>Highway 61 Revisited</i>, <i>Led Zeppelin</i> and <i>Pet Sounds</i>, from <a href="https://commons.wikimedia.org/wiki/Category:Covers_of_music_albums_by_artist">Wikimedia Commons</a>, public domain in the United States. The artists and labels have no connection with Spindle.</p>
+  <p><b>Rooms</b><a href="https://commons.wikimedia.org/wiki/File:City_of_lights_(Unsplash).jpg">City of lights</a> by Luca Bravo, <a href="https://commons.wikimedia.org/wiki/File:Union_Street,_Park_Slope,_Brooklyn.jpg">Union Street</a> by CityLimitsJunction, and models from <a href="https://polyhaven.com/">Poly Haven</a>.</p>
+</footer>
+<script src="app.js" defer></script>
+</body>
+</html>

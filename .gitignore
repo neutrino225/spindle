@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+app/build/
+# drafts and render output
+spike/
+scene/out/
+__pycache__/
+*.blend
+*.blend1
+# downloaded source files, listed in scene/README.md
+scene/assets/

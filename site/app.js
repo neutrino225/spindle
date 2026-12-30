@@ -1,0 +1,118 @@
+// The Chip in section stays hidden until DONATE has a link.
+const DOWNLOAD = 'https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg'
+const DONATE = ''
+
+const SCENES = { city: 'Night City', gold: 'Golden Hour', dusk: 'Lamplight' }          // the first one is shown first
+const RECORDS = [['Harlem', 'Bill Withers', 'Just As I Am'], ['Desolation Row', 'Bob Dylan', 'Highway 61 Revisited'], ['You Shook Me', 'Led Zeppelin', 'Led Zeppelin'], ['Caroline, No', 'The Beach Boys', 'Pet Sounds']]
+const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 760px)')
+const view = $('view'), chapters = [...document.querySelectorAll('[data-chapter]')]
+let scene = 'city', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
+
+for (const a of document.querySelectorAll('[data-download]')) a.href = DOWNLOAD
+if (DONATE) { $('donate').hidden = false; document.querySelector('[data-donate]').href = DONATE }
+
+// The camera. Each stop is a scale and the point of the 1920 by 1248 scene that sits at a given place on screen.
+function stops() {
+  const w = view.clientWidth, h = view.clientHeight, stop = (k, x, y, sx, sy) => ({ k, x: sx - x * k, y: sy - y * k })
+  if (narrow.matches) {
+    const k = w / 1160, wide = stop(k, 660, 1040, w / 2, h - 235)
+    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5), stop(w / 560, 985, 810, w / 2, h * .33), stop(w / 620, 350, 760, w / 2, h * .31), stop(w / 660, 912, 1005, w / 2, h * .4)]
+  }
+  const k = Math.min(Math.max(w / 1920, h / 1248), h * .54 / 542), wide = { k, x: (w - 1920 * k) / 2, y: Math.max(h - 1248 * k, Math.min(0, h - 130 - 1040 * k)) }
+  return [wide, wide, stop(Math.max(w / 960, h / 600), 985, 830, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 350, 760, w * .305, h * .5), stop(Math.max(w / 830, h / 560), 912, 1005, w / 2, h * .4)]
+}
+const mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * t * (t * (6 * t - 15) + 10)
+function camera() {                            // hold at each stop, travel between them
+  const s = stops(), w = view.clientWidth, h = view.clientHeight, i = Math.min(3, Math.floor(pos)), t = ease(Math.max(0, Math.min(1, (pos - i - .22) / .56)))
+  const a = s[i], b = s[i + 1], k = a.k * (b.k / a.k) ** t, u = Math.abs(b.k - a.k) < 1e-4 ? t : (k - a.k) / (b.k - a.k)
+  $('stage').style.transform = `translate(${mix(a.x, b.x, u)}px,${mix(a.y, b.y, u)}px) scale(${k})`
+  const m = i === 0 ? t : i === 1 ? 1 - t : 0, lens = $('lens').style       // how far the view has pulled back to show the Mac
+  if (narrow.matches) { lens.transform = `translateY(${72 * m}px) scale(${1 - .1 * m})`; lens.transformOrigin = '50% 0'; lens.clipPath = m ? `inset(0 0 ${44 * m}% 0 round ${22 * m}px)` : ''; lens.boxShadow = '' }
+  else { lens.transform = `translate(${w * .165 * m}px,${h * .02 * m}px) scale(${1 - .42 * m})`; lens.transformOrigin = ''; lens.clipPath = ''; lens.borderRadius = 26 * m + 'px'; lens.boxShadow = m ? '0 0 0 18px #0b0505,0 0 0 20.5px #7f372b,0 4rem 7rem 1rem #0b0505' : '' }
+  chapter(Math.round(pos))
+}
+function chapter(n) {
+  if (n === at) return
+  const from = at; at = n; view.dataset.at = n
+  for (const c of chapters) c.classList.toggle('on', +c.dataset.chapter === n)
+  if (n === 2 && from >= 0 && !calm.matches) { setPlaying(false); setTimeout(() => at === 2 && setPlaying(true), 1000) }       // show the needle going down
+  else if (from >= 0 && !playing && n !== 2) setPlaying(true)
+}
+function step() {                              // follow the scroll with a little weight, and stop when settled
+  pos += (goal - pos) * .14; if (Math.abs(goal - pos) < .0008) { pos = goal; running = false } else requestAnimationFrame(step)
+  camera()
+}
+function scrolled() {
+  const r = $('story').getBoundingClientRect(); view.classList.toggle('left-behind', r.bottom < innerHeight * .9); goal = Math.max(0, Math.min(1, -r.top / (r.height - innerHeight))) * 4
+  if (calm.matches) { pos = Math.round(goal); return camera() }
+  if (!running && goal !== pos) { running = true; requestAnimationFrame(step) }
+}
+// CSS matrix that lays a w by h box onto four corners
+function onto(w, h, [a, b, c, d]) {
+  const sx = a[0] - b[0] + c[0] - d[0], sy = a[1] - b[1] + c[1] - d[1], x1 = b[0] - c[0], x2 = d[0] - c[0], y1 = b[1] - c[1], y2 = d[1] - c[1], n = x1 * y2 - x2 * y1
+  const g = (sx * y2 - x2 * sy) / n, i = (x1 * sy - sx * y1) / n
+  return `matrix3d(${[(b[0] - a[0] + g * b[0]) / w, (b[1] - a[1] + g * b[1]) / w, 0, g / w, (d[0] - a[0] + i * d[0]) / h, (d[1] - a[1] + i * d[1]) / h, 0, i / h, 0, 0, 1, 0, a[0], a[1], 0, 1].join()})`
+}
+const place = (el, [x, y, w, h]) => Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' })
+
+function show(text) {                          // the same 178 by 13 dots as the app
+  const small = document.createElement('canvas'); small.width = 178; small.height = 13
+  const s = small.getContext('2d', { willReadFrequently: true }); s.font = '9px Monaco, monospace'; s.fillStyle = '#fff'
+  text = text.toUpperCase().slice(0, 29); for (let i = 0; i < text.length; i++) s.fillText(text[i], 5 + i * 6 - Math.max(0, text.length * 6 - 172), 10)
+  const on = s.getImageData(0, 0, 178, 13).data, c = $('display').getContext('2d'); c.clearRect(0, 0, 1424, 104)
+  for (let y = 0; y < 13; y++) for (let x = 0; x < 178; x++) { c.fillStyle = on[(y * 178 + x) * 4 + 3] > 110 ? info.lit : info.dim; c.fillRect(x * 8 + .6, y * 8 + .6, 6.8, 6.8) }
+}
+const ready = {}                               // pictures already fetched and decoded
+const fetchRecord = (id, n) => ready[id + n] ??= Promise.all(['cover', 'label'].map(k => { const i = new Image(); i.src = `img/${id}/${k}${n}.webp`; return i.decode().then(() => i, () => i) }))
+async function draw() {                        // the old record stays up until the new one is ready to show
+  const id = scene, n = record, at = `img/${id}/`; await fetchRecord(id, n); if (id !== scene || n !== record) return
+  $('now').style.backgroundImage = `url(${at}cover${n}.webp)`; $('label').style.backgroundImage = `url(${at}label${n}.webp)`; show(RECORDS[n].slice(0, 2).join(' - '))
+  fetchRecord(id, (n + 1) % RECORDS.length)
+}
+function lift() { $('arm').style.backgroundPosition = `0 ${frame / 6 * 100}%` }
+function swing() {
+  clearInterval(timer); const to = playing ? 0 : 6; if (calm.matches) { frame = to; return lift() }
+  timer = setInterval(() => { if (frame === to) return clearInterval(timer); frame += Math.sign(to - frame); lift() }, 130)
+}
+function spin() {                              // turns only while it is playing and can be seen
+  if (!turn) { turn = $('label').animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 1800, iterations: Infinity }); turn.pause() }
+  playing && !away && !calm.matches && !document.hidden ? turn.play() : turn.pause()
+}
+function setPlaying(on) { playing = on; $('play').textContent = on ? 'Lift the needle' : 'Drop the needle'; swing(); spin() }
+async function load(id) {
+  const next = await (await fetch(`img/${id}/scene.json`)).json(); scene = id; info = next
+  $('arm').style.backgroundImage = `url(img/${id}/arm.webp)`; place($('now'), info.now); place($('arm'), info.arm); place($('shade'), info.shade)
+  $('plane').style.transform = onto(512, 512, info.label); $('display').style.transform = onto(1424, 104, info.display); lift(); draw()
+}
+function pick(box, name, value, text, change) {
+  const l = document.createElement('label'), i = Object.assign(document.createElement('input'), { type: 'radio', name, value, onchange: change }); l.append(i, text); box.append(l); return i
+}
+RECORDS.forEach(([, artist, album], n) => { pick($('crate'), 'record', n, Object.assign(new Image(), { src: `img/art${n}.webp`, width: 320, height: 320, alt: `${album} by ${artist}` }), () => { record = n; draw(); setPlaying(true) }).checked = !n })
+for (const [id, name] of Object.entries(SCENES)) {
+  const img = Object.assign(new Image(), { loading: 'lazy', src: `img/${id}/room.webp`, alt: `The record player in ${name}`, width: 2200, height: 1430 }); $('walls').append(img); img.dataset.room = id
+  pick($('picker'), 'room', id, name, () => wall(id))
+}
+function wall(id) {                            // the new room wipes across the old one
+  for (const i of $('walls').children) { i.classList.toggle('was', i.classList.contains('is') && i.dataset.room !== id); i.classList.toggle('is', i.dataset.room === id) }
+}
+wall('city'); document.querySelector('[name=room]').checked = true
+
+// the example window can be moved around, by pointer or arrow keys
+const note = $('note'); let hold
+const zoom = () => $('lens').getBoundingClientRect().width / $('lens').offsetWidth
+function move(x, y) { const d = $('desk'); note.style.left = Math.max(0, Math.min(x, d.clientWidth - note.offsetWidth)) + 'px'; note.style.top = Math.max(30, Math.min(y, d.clientHeight - note.offsetHeight)) + 'px' }
+note.onpointerdown = e => { const z = zoom(); hold = [e.clientX / z - note.offsetLeft, e.clientY / z - note.offsetTop, z]; note.setPointerCapture(e.pointerId) }
+note.onpointermove = e => { if (hold) move(e.clientX / hold[2] - hold[0], e.clientY / hold[2] - hold[1]) }
+note.onpointerup = note.onpointercancel = () => { hold = null }
+note.onkeydown = e => { const d = { ArrowLeft: [-30, 0], ArrowRight: [30, 0], ArrowUp: [0, -30], ArrowDown: [0, 30] }[e.key]; if (d) { e.preventDefault(); move(note.offsetLeft + d[0], note.offsetTop + d[1]) } }
+
+// battery: the middle record really turns for ten seconds, then rests
+const ten = document.querySelector('.ten')
+function song() { ten.classList.remove('go'); void ten.offsetWidth; ten.classList.add('go') }
+ten.addEventListener('animationend', e => { if (e.animationName === 'ten') ten.classList.remove('go') }); $('again').onclick = song
+let begun; new IntersectionObserver(([e]) => { $('discs').classList.toggle('seen', e.isIntersecting); if (e.isIntersecting && !begun) { begun = true; song() } }, { threshold: .4 }).observe($('discs'))
+
+$('play').onclick = () => setPlaying(!playing)
+addEventListener('scroll', scrolled, { passive: true }); new ResizeObserver(() => { scrolled(); camera() }).observe(view); document.addEventListener('visibilitychange', spin)
+new IntersectionObserver(([e]) => { away = !e.isIntersecting; spin() }).observe(view)
+scrolled(); pos = goal; camera(); load('city').then(() => setTimeout(() => playing || at === 2 || setPlaying(true), 1100))

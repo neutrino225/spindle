@@ -1,0 +1,38 @@
+import AppKit
+import SpindleCore
+
+/// Hears about changes from the players themselves; never polls.
+@MainActor final class PlayerWatcher {
+    var onChange: ((PlayerState?) -> Void)?
+    /// A refused player has become readable.
+    var onGranted: (() -> Void)?
+    var denied: Set<Player> { access.denied }
+    private var access = Access()
+    private var playing = NowPlaying(), heard: Set<Player> = [], tokens: [NSObjectProtocol] = []
+    private(set) lazy var link = PlayerLink { [weak self] p, ok in
+        Task { @MainActor in if let self, self.access.note(p, allowed: ok) { self.onGranted?() } }
+    }
+
+    func start() {
+        let center = DistributedNotificationCenter.default()
+        for (name, p) in [("com.spotify.client.PlaybackStateChanged", Player.spotify), ("com.apple.Music.playerInfo", .music)] {
+            tokens.append(center.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] n in
+                let s = p == .spotify ? parseSpotify(n.userInfo ?? [:]) : parseMusic(n.userInfo ?? [:])
+                MainActor.assumeIsolated { self?.heard.insert(p); self?.apply(s) }
+            })
+        }
+        tokens.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            guard let p = Player.allCases.first(where: { $0.bundleID == id }) else { return }
+            MainActor.assumeIsolated { self?.apply(PlayerState(player: p, track: nil, isPlaying: false)) }
+        })
+        for p in Player.allCases where p.isRunning { ask(p) }
+    }
+    /// Asks a running player for its current track. Also brings up macOS's permission prompt the first time.
+    func ask(_ p: Player) {
+        Task { if let s = try? await link.state(p), !heard.contains(p) { apply(s) } }
+    }
+    /// Checks refused players again, in case permission was granted in System Settings.
+    func recheck() { for p in denied where p.isRunning { ask(p) } }
+    private func apply(_ s: PlayerState) { let old = playing.current; playing.apply(s); if playing.current != old { onChange?(playing.current) } }
+}

@@ -1,0 +1,25 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/build.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/build.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test
+        working-directory: app
+      - name: Build
+        run: ./app/build.sh dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spindle
+          path: app/build/Spindle.dmg
+          retention-days: 14

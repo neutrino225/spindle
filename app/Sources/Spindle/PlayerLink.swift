@@ -1,0 +1,99 @@
+import AppKit
+import SpindleCore
+
+extension Player {
+    var bundleID: String { self == .spotify ? "com.spotify.client" : "com.apple.Music" }
+    var name: String { self == .spotify ? "Spotify" : "Apple Music" }
+    var pid: pid_t? { NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier }
+    var isRunning: Bool { pid != nil }
+}
+
+private func code(_ s: String) -> FourCharCode { s.utf8.reduce(0) { $0 << 8 | FourCharCode($1) } }
+
+/// Asks a player for single values with native Apple events, off the main thread, one at a time.
+/// Addressed to a running process, so it can never launch a player.
+final class PlayerLink: Sendable {
+    enum Failure: Error { case notRunning, denied, failed(Int) }
+    private let queue = DispatchQueue(label: "players", qos: .utility)
+    /// Told after every question whether macOS allowed it.
+    private let access: @Sendable (Player, Bool) -> Void
+    init(access: @escaping @Sendable (Player, Bool) -> Void) { self.access = access }
+
+    /// One conversation with a player: `get` walks from the outside in, e.g. ["pTrk", "pnam"] is the current track's name.
+    struct Session {
+        let target: NSAppleEventDescriptor
+        func get(_ path: String..., firstArtwork: Bool = false) throws -> NSAppleEventDescriptor? {
+            var object = NSAppleEventDescriptor.null()
+            for (i, p) in path.enumerated() {
+                if firstArtwork && i == path.count - 1 { object = specifier("cArt", form: "indx", NSAppleEventDescriptor(int32: 1), in: object) }
+                object = specifier("prop", form: "prop", NSAppleEventDescriptor(typeCode: code(p)), in: object)
+            }
+            let e = NSAppleEventDescriptor(eventClass: code("core"), eventID: code("getd"), targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+            e.setParam(object, forKeyword: code("----"))
+            let reply: NSAppleEventDescriptor
+            do { reply = try e.sendEvent(options: [.waitForReply, .neverInteract], timeout: 60) }
+            catch { let n = (error as NSError).code; throw n == -1743 ? Failure.denied : .failed(n) }
+            if let n = reply.paramDescriptor(forKeyword: code("errn"))?.int32Value, n != 0 { if n == -1743 { throw Failure.denied }; return nil }   // no such value
+            return reply.paramDescriptor(forKeyword: code("----"))
+        }
+        func text(_ path: String...) throws -> String { path.count == 1 ? try get(path[0])?.stringValue ?? "" : try get(path[0], path[1])?.stringValue ?? "" }
+        private func specifier(_ want: String, form: String, _ data: NSAppleEventDescriptor, in container: NSAppleEventDescriptor) -> NSAppleEventDescriptor {
+            let r = NSAppleEventDescriptor.record()
+            r.setDescriptor(NSAppleEventDescriptor(typeCode: code(want)), forKeyword: code("want")); r.setDescriptor(NSAppleEventDescriptor(enumCode: code(form)), forKeyword: code("form"))
+            r.setDescriptor(data, forKeyword: code("seld")); r.setDescriptor(container, forKeyword: code("from"))
+            return r.coerce(toDescriptorType: code("obj "))!
+        }
+    }
+
+    func ask<T: Sendable>(_ p: Player, _ body: @escaping @Sendable (Session) throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { c in
+            queue.async { [access] in
+                autoreleasepool {
+                    guard let pid = p.pid else { return c.resume(throwing: Failure.notRunning) }
+                    do { let r = try body(Session(target: NSAppleEventDescriptor(processIdentifier: pid))); access(p, true); c.resume(returning: r) }
+                    catch { if case Failure.denied = error { access(p, false) }; c.resume(throwing: error) }
+                }
+            }
+        }
+    }
+
+    /// What the player is doing now, used once at launch.
+    func state(_ p: Player) async throws -> PlayerState {
+        try await ask(p) { s in
+            let playing = try s.get("pPlS")?.enumCodeValue == code("kPSP"), id = try s.text("pTrk", p == .spotify ? "ID  " : "pPIS")
+            guard !id.isEmpty else { return PlayerState(player: p, track: nil, isPlaying: false) }
+            let key = p == .music ? UInt64(id, radix: 16).map { String(Int64(bitPattern: $0)) } ?? id : id   // same form as the notification
+            return PlayerState(player: p, track: Track(id: key, title: try s.text("pTrk", "pnam"), artist: try s.text("pTrk", "pArt"), album: try s.text("pTrk", "pAlb")), isPlaying: playing)
+        }
+    }
+}
+
+struct PlayerArtwork: ArtworkSource {
+    let link: PlayerLink
+
+    func artwork(for s: PlayerState) async throws -> Data? {
+        if let d = try await once(s) { return d }
+        try await Task.sleep(for: .seconds(1.5))   // Apple Music can announce a track before its art is ready
+        return try await once(s)
+    }
+    private func once(_ s: PlayerState) async throws -> Data? {
+        guard let t = s.track else { return nil }
+        switch s.player {
+        case .spotify:
+            let link = try await link.ask(.spotify) { p -> String in
+                let u = try p.text("pTrk", "aUrl"); return try p.text("pTrk", "ID  ") == t.id ? u : ""   // still the same song?
+            }
+            guard var u = URLComponents(string: link), u.host != nil else { return nil }
+            u.scheme = "https"
+            let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 10; c.urlCache = nil; c.httpCookieStorage = nil
+            let session = URLSession(configuration: c); defer { session.finishTasksAndInvalidate() }   // keep no connection open
+            let (d, resp) = try await session.data(from: u.url!)
+            return (resp as? HTTPURLResponse)?.statusCode == 200 ? d : nil
+        case .music:
+            return try await link.ask(.music) { p in
+                let d = try p.get("pTrk", "pRaw", firstArtwork: true)?.data
+                return try p.text("pTrk", "pnam") == t.title && p.text("pTrk", "pAlb") == t.album ? d : nil
+            }
+        }
+    }
+}

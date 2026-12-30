@@ -1,0 +1,6 @@
+name: An idea
+description: A new room, or something Spindle could do
+body:
+  - type: textarea
+    attributes: { label: What's the idea?, description: Pictures are welcome for rooms. }
+    validations: { required: true }

@@ -1,0 +1,24 @@
+# Push a tag such as v1.0.0 to test, build and publish that version.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test
+        working-directory: app
+      - name: Build
+        run: VERSION="${GITHUB_REF_NAME#v}" ./app/build.sh dmg
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd app/build && shasum -a 256 Spindle.dmg > Spindle.dmg.sha256
+          gh release create "$GITHUB_REF_NAME" Spindle.dmg Spindle.dmg.sha256 --verify-tag --title "Spindle ${GITHUB_REF_NAME#v}" --notes-file ../../.github/release-notes.md

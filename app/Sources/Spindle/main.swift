@@ -1,0 +1,56 @@
+import AppKit
+import ServiceManagement
+import SpindleCore
+
+@MainActor final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var item: NSStatusItem!, desktop: Desktop!
+    private let watcher = PlayerWatcher()
+
+    func applicationDidFinishLaunching(_: Notification) {
+        let support = URL.applicationSupportDirectory.appendingPathComponent("Spindle")
+        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        desktop = Desktop(scenes: Bundle.main.resourceURL!.appendingPathComponent("Scenes"), support: support, source: PlayerArtwork(link: watcher.link))
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = Self.symbol
+        let m = NSMenu(); m.delegate = self; item.menu = m
+        desktop.show()
+        watcher.onChange = { [weak self] in self?.desktop.music($0) }
+        watcher.onGranted = { [weak self] in self?.desktop.retryCover() }
+        watcher.start()
+    }
+    /// The logo in one colour: a record and its arm.
+    private static var symbol: NSImage {
+        let i = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            func dot(_ x: Double, _ y: Double, _ r: Double) -> NSBezierPath { NSBezierPath(ovalIn: NSRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)) }
+            NSColor.black.set(); let record = dot(7.4, 10.2, 5.9), arm = NSBezierPath()
+            record.lineWidth = 1.5; record.stroke(); dot(7.4, 10.2, 1.7).fill(); dot(15.4, 2.9, 1.5).fill()
+            arm.move(to: NSPoint(x: 15.4, y: 3)); arm.line(to: NSPoint(x: 15.4, y: 9.6)); arm.line(to: NSPoint(x: 12.7, y: 12.6))
+            arm.lineWidth = 1.6; arm.lineCapStyle = .round; arm.lineJoinStyle = .round; arm.stroke(); return true
+        }
+        i.isTemplate = true; i.accessibilityDescription = "Spindle"; return i
+    }
+    func menuNeedsUpdate(_ m: NSMenu) {
+        watcher.recheck(); m.removeAllItems()
+        func add(_ t: String, _ a: Selector, on: Bool = false, key: String = "") { let i = m.addItem(withTitle: t, action: a, keyEquivalent: key); i.target = self; i.state = on ? .on : .off }
+        add(desktop.isShown ? "Hide Spindle" : "Show Spindle", #selector(toggle))
+        if desktop.scenes.count > 1 {
+            let sub = NSMenu(), top = m.addItem(withTitle: "Scene", action: nil, keyEquivalent: ""); top.submenu = sub
+            for (n, s) in desktop.scenes.enumerated() { let i = sub.addItem(withTitle: s.title, action: #selector(scene), keyEquivalent: ""); i.target = self; i.tag = n; i.state = s == desktop.scene ? .on : .off }
+        }
+        add("Keep Spinning on Battery", #selector(spinning), on: desktop.spinOnBattery)
+        add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
+        for p in watcher.denied.sorted(by: { $0.rawValue < $1.rawValue }) { add("Allow Access to \(p.name)…", #selector(privacy)) }
+        m.addItem(.separator()); add("Quit Spindle", #selector(quit), key: "q")
+    }
+    @objc private func toggle() { desktop.isShown ? desktop.hide() : desktop.show() }
+    @objc private func scene(_ i: NSMenuItem) { desktop.choose(desktop.scenes[i.tag]) }
+    @objc private func spinning() { desktop.spinOnBattery.toggle() }
+    @objc private func login() {
+        do { SMAppService.mainApp.status == .enabled ? try SMAppService.mainApp.unregister() : try SMAppService.mainApp.register() }
+        catch { NSApp.activate(); NSAlert(error: error).runModal() }
+    }
+    @objc private func privacy() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!) }
+    @objc private func quit() { NSApp.terminate(nil) }
+}
+let app = NSApplication.shared, delegate = App()
+app.setActivationPolicy(.accessory); app.delegate = delegate; app.run()

@@ -1,0 +1,14 @@
+name: Something isn't right
+description: Spindle did something odd, or nothing at all
+body:
+  - type: textarea
+    attributes: { label: What happened?, description: What did you expect instead? A screenshot helps. }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: Music app, options: [Spotify, Apple Music, Both] }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Mac and macOS version, placeholder: "MacBook Air M3, macOS 15.2" }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Displays, placeholder: "Laptop screen and one 27-inch monitor" }

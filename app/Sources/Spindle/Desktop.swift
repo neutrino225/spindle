@@ -1,0 +1,152 @@
+import AppKit
+import IOKit.ps
+import os
+import SpindleCore
+
+private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "desktop")
+
+/// One window per display, kept in step with the music and the power rules.
+@MainActor final class Desktop {
+    private struct Screen { let window: NSWindow, view: SceneView, pixels: CGSize, redraw: Redrawer }
+    private struct Pictures: @unchecked Sendable { var now, label, pile, display: CGImage? }
+    private var screens: [UInt32: Screen] = [:], retired: [NSWindow] = [], tokens: [(NotificationCenter, NSObjectProtocol)] = []
+    let scenes: [SceneChoice]
+    private(set) var scene: SceneChoice?
+    private let pileFile: URL, covers: CoverKeeper, disk = DispatchQueue(label: "pile", qos: .utility)
+    private var policy = PowerPolicy(), asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+    private var locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
+    private(set) var isShown = false
+    private static let spinTime = Duration.seconds(10)
+    private var cue = SpinCue(), rest: Task<Void, Never>?
+    var spinOnBattery: Bool { didSet { UserDefaults.standard.set(spinOnBattery, forKey: "spinOnBattery"); policy.spinOnBattery = spinOnBattery; refresh(animated: true) } }
+
+    init(scenes: URL, support: URL, source: ArtworkSource) {
+        spinOnBattery = UserDefaults.standard.bool(forKey: "spinOnBattery"); policy.spinOnBattery = spinOnBattery
+        self.scenes = SceneChoice.available(in: scenes); scene = SceneChoice.pick(UserDefaults.standard.string(forKey: "scene"), from: self.scenes)
+        pileFile = support.appendingPathComponent("pile.png")
+        let saved = CGImageSourceCreateWithURL(pileFile as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        covers = CoverKeeper(loader: ArtworkLoader(source: source, cacheDir: support.appendingPathComponent("Covers")), pile: saved)
+        covers.onChange = { [weak self] parts in
+            guard let self else { return }
+            if parts.contains(.pile) { savePile() }
+            for s in screens.values { s.redraw.request(parts, animated: true) }
+        }
+        readSettings()
+        // Fires only when the Mac switches between mains and battery, not as the battery level changes.
+        let me = Unmanaged.passUnretained(self).toOpaque()   // lives as long as the app
+        if let s = IOPSCreateLimitedPowerNotification({ p in
+            nonisolated(unsafe) let p = p
+            MainActor.assumeIsolated { let d = Unmanaged<Desktop>.fromOpaque(p!).takeUnretainedValue(); d.readSettings(); d.refresh(animated: true) }
+        }, me)?.takeRetainedValue() { CFRunLoopAddSource(CFRunLoopGetMain(), s, .commonModes) }
+        let ws = NSWorkspace.shared.notificationCenter
+        on(.default, NSApplication.didChangeScreenParametersNotification) { $0.rebuild() }
+        on(.default, NSWindow.didChangeOcclusionStateNotification) { $0.refresh(animated: false) }
+        on(.default, .NSProcessInfoPowerStateDidChange) { $0.readSettings(); $0.refresh(animated: true) }
+        on(ws, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification) { $0.readSettings(); $0.refresh(animated: false) }
+        on(ws, NSWorkspace.screensDidSleepNotification) { $0.asleep = true; $0.refresh(animated: false) }
+        on(ws, NSWorkspace.screensDidWakeNotification) { $0.asleep = false; $0.refresh(animated: false) }
+        on(DistributedNotificationCenter.default(), .init("com.apple.screenIsLocked")) { $0.locked = true; $0.refresh(animated: false) }
+        on(DistributedNotificationCenter.default(), .init("com.apple.screenIsUnlocked")) { $0.locked = false; $0.refresh(animated: false) }
+    }
+    private func on(_ c: NotificationCenter, _ n: Notification.Name, _ body: @escaping @MainActor (Desktop) -> Void) {
+        tokens.append((c, c.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { if let self { body(self) } } }))
+    }
+    private func readSettings() {
+        policy.pluggedIn = IOPSGetProvidingPowerSourceType(IOPSCopyPowerSourcesInfo()?.takeRetainedValue())?.takeUnretainedValue() as String? == kIOPMACPowerKey
+        policy.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled; policy.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    func show() { isShown = true; rebuild() }
+    func hide() { isShown = false; for s in screens.values { s.window.close() }; screens = [:]; retire() }
+
+    /// Opens the new scene behind the scenes and takes the old one away once it is ready, so the wallpaper never flashes through.
+    func choose(_ s: SceneChoice) {
+        guard s != scene else { return }
+        UserDefaults.standard.set(s.id, forKey: "scene"); scene = s
+        guard isShown else { return }
+        retired += screens.values.map(\.window); screens = [:]; rebuild()
+        if screens.isEmpty { retire() }
+    }
+    private func retire() { for w in retired { w.close() }; retired = [] }
+
+    func music(_ s: PlayerState?) {
+        policy.isPlaying = s?.isPlaying ?? false
+        if cue.starts(s) {
+            policy.resting = false; rest?.cancel()
+            rest = Task { [weak self] in   // one wake-up, then nothing until the next song
+                guard (try? await Task.sleep(for: Self.spinTime, tolerance: .seconds(1))) != nil, let self else { return }
+                policy.resting = true; refresh(animated: true)
+            }
+        }
+        refresh(animated: true)
+        if let s { covers.follow(s) }
+    }
+    func retryCover() { covers.retry() }
+
+    private func rebuild() {
+        guard isShown else { return }
+        var found: [UInt32: NSScreen] = [:]
+        for s in NSScreen.screens { if let n = s.deviceDescription[.init("NSScreenNumber")] as? NSNumber { found[n.uint32Value] = s } }
+        for (id, s) in found { if let old = screens[id], old.pixels != s.pixels { old.window.close(); screens[id] = nil } }
+        let use = chooseDisplay(found.map { Display(id: $0, isBuiltIn: CGDisplayIsBuiltin($0) != 0, isMain: CGDisplayIsMain($0) != 0, pixels: Int($1.pixels.width * $1.pixels.height)) })
+        found = found.filter { $0.key == use }
+        let plan = windowPlan(existing: Set(screens.keys), connected: Set(found.keys))
+        for id in plan.remove { screens[id]?.window.close(); screens[id] = nil }
+        for id in plan.add {
+            do { screens[id] = try open(found[id]!) } catch { NSLog("Spindle: cannot open scene: \(error)") }
+        }
+        for (id, s) in found { screens[id]?.window.setFrame(s.frame, display: false) }
+        for id in plan.add { screens[id]?.redraw.request(.all, animated: false) }
+        refresh(animated: false)
+    }
+    private func open(_ s: NSScreen) throws -> Screen {
+        guard let scene else { throw SceneAssets.Failure.unreadable("scenes") }
+        let assets = try SceneAssets.best(in: scene.directory, for: s.pixels), view = try SceneView(assets: assets)
+        let w = NSWindow(contentRect: s.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        w.level = .init(Int(CGWindowLevelForKey(.desktopIconWindow)) - 1)
+        w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
+        w.ignoresMouseEvents = true; w.isReleasedWhenClosed = false; w.isOpaque = true; w.backgroundColor = .black
+        w.hasShadow = false; w.canHide = false; w.animationBehavior = .none; w.isExcludedFromWindowsMenu = true
+        w.contentView = view; w.setFrame(s.frame, display: false)
+        let c = Compositor(assets: assets)
+        return Screen(window: w, view: view, pixels: s.pixels, redraw: Redrawer { [weak self, weak view, weak w] parts, animated in
+            guard let self, let p = await compose(c, parts), let view, let w, screens.values.contains(where: { $0.view === view }) else { return }
+            view.show(now: p.now, label: p.label, pile: p.pile, display: p.display, animated: animated && w.occlusionState.contains(.visible))
+            if !w.isVisible { w.orderFrontRegardless() }
+            retire()
+            CATransaction.flush(); malloc_zone_pressure_relief(nil, 0)   // hand working memory back
+        })
+    }
+
+    /// Builds the pictures off the main thread, always from the latest covers.
+    private func compose(_ c: Compositor, _ parts: Parts) async -> Pictures? {
+        let art = Art(image: covers.art), old = Art(image: covers.pile), track = covers.track
+        return await Task.detached(priority: .utility) {
+            do {
+                var p = Pictures()
+                if parts.contains(.cover) { p.now = try c.patch(.now, art: art.image); p.label = c.label(art.image) }
+                if parts.contains(.pile) { p.pile = try c.patch(.pile, art: old.image) }
+                if parts.contains(.display), c.hasDisplay { p.display = try c.patch(.display, art: SongDisplay.draw(track)) }
+                return p
+            } catch { return nil }
+        }.value
+    }
+    private struct Art: @unchecked Sendable { let image: CGImage? }
+
+    private func refresh(animated: Bool) {
+        policy.displayAwake = !asleep && !locked
+        for (id, s) in screens {
+            var p = policy; p.isVisible = s.window.occlusionState.contains(.visible)
+            log.notice("display \(id) visible \(p.isVisible) playing \(p.isPlaying) moving \(p.mayMove) plugged in \(p.pluggedIn)")
+            s.view.update(playing: p.isPlaying, moving: p.mayMove, animated: animated && p.isVisible && p.displayAwake && !p.reduceMotion)
+        }
+    }
+    private func savePile() {
+        let a = Art(image: covers.pile), u = pileFile
+        disk.async {
+            let d = NSMutableData()
+            guard let i = a.image, let o = CGImageDestinationCreateWithData(d, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(o, i, nil); if CGImageDestinationFinalize(o) { try? (d as Data).write(to: u, options: .atomic) }
+        }
+    }
+}
+private extension NSScreen { var pixels: CGSize { CGSize(width: frame.width * backingScaleFactor, height: frame.height * backingScaleFactor) } }
