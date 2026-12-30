@@ -4,6 +4,8 @@ import QuartzCore
 public struct PlayPoint: Equatable, Sendable {
     public let position, time: Double, duration: Double?
     public init(position: Double, time: Double, duration: Double? = nil) { self.position = position; self.time = time; self.duration = duration }
+    /// A song's length in seconds. Spotify has given it both in seconds and in thousandths, and no song lasts three hours.
+    public static func seconds(_ length: Double) -> Double? { length <= 0 ? nil : length > 10_000 ? length / 1000 : length }
 }
 
 /// Keeps the words in step with the music. It sleeps until the next line is due, and does nothing at all while paused or out of sight.

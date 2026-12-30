@@ -65,16 +65,24 @@ public struct LyricsLibrary: LyricsSource {
         u.percentEncodedQuery = u.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         var r = URLRequest(url: u.url!); r.setValue("DesktopLyrics/1.0", forHTTPHeaderField: "User-Agent"); return r
     }
-    private struct Answer: Decodable { let trackName, artistName, syncedLyrics: String?, duration: Double? }
+    struct Answer: Decodable { let trackName, artistName, albumName, syncedLyrics: String?, duration: Double? }
     static func read(_ d: Data) throws -> Lyrics? { try JSONDecoder().decode(Answer.self, from: d).syncedLyrics.flatMap { Lyrics(lrc: $0) } }
-    /// The best of what a search found: the same title and nearly the same length, or its lines would come at the wrong time.
+    /// The best of what the searches found, and whether nothing better could turn up. It must have the same title, and a length that
+    /// matches closely; or fairly closely with the same artist or album, as some releases fade out sooner.
     /// Hindi, Urdu and the like are often listed twice, and the version in English letters comes first.
-    static func pick(_ d: Data, for t: Track, duration: Double) throws -> Lyrics? {
-        let title = letters(plain(t.title)), artist = letters(t.artist)
-        let fits = try JSONDecoder().decode([Answer].self, from: d).filter { a in a.syncedLyrics != nil && a.duration.map { abs($0 - duration) <= 2.5 } == true && a.trackName.map { letters(plain($0)) == title } == true }
-        func known(_ a: Answer) -> Bool { letters(a.artistName ?? "").contains(artist) }
-        let best = fits.sorted { (known($0) ? 0 : 1, abs($0.duration! - duration)) < (known($1) ? 0 : 1, abs($1.duration! - duration)) }.compactMap { Lyrics(lrc: $0.syncedLyrics!) }
-        return best.first { !$0.isInSouthAsianScript } ?? best.first
+    static func pick(_ all: [Answer], for t: Track, duration: Double) -> (lyrics: Lyrics, sure: Bool)? {
+        let title = letters(plain(t.title)), kind = version(t.title), artist = letters(t.artist), album = letters(plain(t.album))
+        let fits = all.compactMap { a -> (lyrics: Lyrics, order: (Int, Int, Int, Double))? in
+            guard let name = a.trackName, letters(plain(name)) == title, version(name) == kind, let off = a.duration.map({ abs($0 - duration) }), off <= 12, let l = a.syncedLyrics.flatMap(Lyrics.init(lrc:)) else { return nil }
+            let known = letters(a.artistName ?? "").contains(artist) || !album.isEmpty && letters(plain(a.albumName ?? "")) == album
+            guard off <= 2.5 || known && l.lines.last!.time < duration else { return nil }
+            return (l, (off <= 2.5 ? 0 : 1, l.isInSouthAsianScript ? 1 : 0, known ? 0 : 1, off))
+        }
+        return fits.min { $0.order < $1.order }.map { ($0.lyrics, $0.order.0 == 0 && $0.order.1 == 0) }
+    }
+    /// A remix or a live recording is another song as far as timing goes.
+    private static func version(_ title: String) -> Set<String> {
+        Set(title.lowercased().replacingOccurrences(of: "lo-fi", with: "lofi").split { !$0.isLetter }.map(String.init)).intersection(["reprise", "remix", "mix", "lofi", "live", "acoustic", "unplugged", "slowed", "sped", "instrumental", "karaoke", "mashup"])
     }
     /// The title without extras such as (From "A Film"), [Live] or - Remastered 2011.
     static func plain(_ title: String) -> String {
@@ -90,11 +98,11 @@ public struct LyricsLibrary: LyricsSource {
         }
         var found = try await get(Self.request(t, duration: duration)).flatMap { try Self.read($0) }
         guard let duration, found?.isInSouthAsianScript != false else { return found }      // without a length, nothing tells a likely match from a wrong one
+        var all: [Answer] = []; let exact = found != nil
         for q in Self.searches(t) {
-            do {
-                guard let d = try await get(q), let l = try Self.pick(d, for: t, duration: duration) else { continue }
-                if !l.isInSouthAsianScript { return l }; found = found ?? l
-            } catch { if found == nil { throw error } }
+            do { if let d = try await get(q) { all += try JSONDecoder().decode([Answer].self, from: d) } } catch { if found == nil { throw error } }
+            guard let p = Self.pick(all, for: t, duration: duration) else { continue }
+            if p.sure { return p.lyrics }; if !exact { found = p.lyrics }
         }
         return found
     }

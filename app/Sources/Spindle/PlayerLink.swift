@@ -1,5 +1,8 @@
 import AppKit
+import os
 import SpindleCore
+
+private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "player")
 
 extension Player {
     var bundleID: String { self == .spotify ? "com.spotify.client" : "com.apple.Music" }
@@ -62,7 +65,8 @@ final class PlayerLink: Sendable {
         guard let t = s.track, let p = try? await ask(s.player, { p -> PlayPoint? in
             guard try p.text("pTrk", "pnam") == t.title, let at = try p.get("pPos")?.doubleValue else { return nil }
             let time = CACurrentMediaTime(), long = try p.get("pTrk", "pDur")?.doubleValue
-            return PlayPoint(position: at, time: time, duration: long.map { s.player == .spotify ? $0 / 1000 : $0 })    // Spotify counts in thousandths
+            log.notice("position \(at) length \(long ?? -1)")
+            return PlayPoint(position: at, time: time, duration: long.flatMap(PlayPoint.seconds))
         }) else { return nil }
         return p
     }

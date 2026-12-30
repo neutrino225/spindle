@@ -40,6 +40,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         }
         lyrics.onChange = { [weak self] words in
             guard let self else { return }
+            log.notice("lyrics \(words == nil ? "none" : words!.isEmpty ? "waiting" : "showing a line", privacy: .public)")     // never which song or words
             if words != nil { lookForWidgets() }
             for s in screens.values { s.view.lyrics(words, animated: policy.mayFade && s.window.occlusionState.contains(.visible)) }
         }
