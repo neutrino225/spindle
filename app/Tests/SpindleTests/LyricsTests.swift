@@ -41,6 +41,17 @@ final class Deck: @unchecked Sendable {
         XCTAssertNil(try LyricsLibrary.read(Data(#"{"syncedLyrics":null,"plainLyrics":"one"}"#.utf8)), "words without times are never shown at the wrong moment")
         XCTAssertThrowsError(try LyricsLibrary.read(Data("<html>".utf8)))
     }
+    func testSearchTakesOnlyTheSameSong() throws {
+        XCTAssertEqual(LyricsLibrary.plain("Paper Moon (From \"A Film\") [Live]"), "Paper Moon"); XCTAssertEqual(LyricsLibrary.plain("Low Tide - Remastered 2011"), "Low Tide"); XCTAssertEqual(LyricsLibrary.plain("(Untitled)"), "(Untitled)"); XCTAssertEqual(LyricsLibrary.plain("Lo-Fi"), "Lo-Fi")
+        let t = Track(id: "1", title: "Paper Moon (From \"A Film\")", artist: "Composer", album: "")
+        XCTAssertEqual(LyricsLibrary.searches(t).map { $0.url!.absoluteString }, ["https://lrclib.net/api/search?track_name=Paper%20Moon&artist_name=Composer", "https://lrclib.net/api/search?track_name=Paper%20Moon"])
+        func pick(_ rows: [(String, String, Double?, String?)]) throws -> String? {
+            let d = try JSONSerialization.data(withJSONObject: rows.map { ["trackName": $0.0, "artistName": $0.1, "duration": $0.2 as Any? ?? NSNull(), "syncedLyrics": $0.3 as Any? ?? NSNull()] as [String: Any] })
+            return try LyricsLibrary.pick(d, for: t, duration: 200)?.lines.first?.text
+        }
+        XCTAssertNil(try pick([("Paper Moon", "Composer", 230, "[00:01]long"), ("Paper Moon Two", "Composer", 200, "[00:01]other"), ("Paper Moon", "Composer", 200, nil), ("Paper Moon", "Composer", nil, "[00:01]unknown")]), "wrong length, wrong title, no times, no length")
+        XCTAssertEqual(try pick([("PAPER MOON", "Singer", 200, "[00:01]singer"), ("Paper Moon - Film Version", "Singer, Composer", 201, "[00:01]both")]), "both"); XCTAssertEqual(try pick([("Paper Moon", "Singer", 201, "[00:01]singer")]), "singer")
+    }
     func testLinesArriveInTurn() async {
         deck.move(to: 0.6); let f = make(WordBook(["a": words])); f.follow(state("a")); await settle(1300)
         XCTAssertEqual(seen, ["", "one", "two", ""])

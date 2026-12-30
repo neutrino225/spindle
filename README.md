@@ -28,7 +28,7 @@ Night City is the one at the top. Switch any time from Spindle's icon in the men
 
 ## Lyrics
 
-Turn on **Show Lyrics** in the menu and the words appear in the room, line by line: written on a misted window in Night City, and as light on the desk or wall in Golden Hour and Lamplight. They move aside for your widgets. Songs without timed lyrics show none.
+Turn on **Show Lyrics** in the menu and the words appear in the room, line by line: written on a misted window in Night City, and as light on the desk or wall in Golden Hour and Lamplight. They move aside for your widgets. Songs without timed lyrics show none. Many languages work, in whatever script the library has.
 
 ## Install
 

@@ -48,23 +48,43 @@ public struct LyricsLibrary: LyricsSource {
     enum Failure: Error { case busy(Int) }
     public init() {}
     static func request(_ t: Track, duration: Double?) -> URLRequest {
-        var u = URLComponents(string: "https://lrclib.net/api/get")!
-        u.queryItems = [("track_name", t.title), ("artist_name", t.artist), ("album_name", t.album), ("duration", duration.map { String(Int($0.rounded())) } ?? "")]
-            .filter { !$0.1.isEmpty }.map { URLQueryItem(name: $0.0, value: $0.1) }
+        request("get", [("track_name", t.title), ("artist_name", t.artist), ("album_name", t.album), ("duration", duration.map { String(Int($0.rounded())) } ?? "")])
+    }
+    /// Wider and wider. A film song may be listed under its composer, its singer or both.
+    static func searches(_ t: Track) -> [URLRequest] {
+        let title = plain(t.title); return [request("search", [("track_name", title), ("artist_name", t.artist)]), request("search", [("track_name", title)])]
+    }
+    private static func request(_ what: String, _ about: [(String, String)]) -> URLRequest {
+        var u = URLComponents(string: "https://lrclib.net/api/" + what)!
+        u.queryItems = about.filter { !$0.1.isEmpty }.map { URLQueryItem(name: $0.0, value: $0.1) }
         u.percentEncodedQuery = u.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         var r = URLRequest(url: u.url!); r.setValue("DesktopLyrics/1.0", forHTTPHeaderField: "User-Agent"); return r
     }
-    static func read(_ d: Data) throws -> Lyrics? {
-        struct Answer: Decodable { let syncedLyrics: String? }
-        return try JSONDecoder().decode(Answer.self, from: d).syncedLyrics.flatMap { Lyrics(lrc: $0) }
+    private struct Answer: Decodable { let trackName, artistName, syncedLyrics: String?, duration: Double? }
+    static func read(_ d: Data) throws -> Lyrics? { try JSONDecoder().decode(Answer.self, from: d).syncedLyrics.flatMap { Lyrics(lrc: $0) } }
+    /// The best of what a search found: the same title and nearly the same length, or its lines would come at the wrong time.
+    static func pick(_ d: Data, for t: Track, duration: Double) throws -> Lyrics? {
+        let title = letters(plain(t.title)), artist = letters(t.artist)
+        let fits = try JSONDecoder().decode([Answer].self, from: d).filter { a in a.syncedLyrics != nil && a.duration.map { abs($0 - duration) <= 2.5 } == true && a.trackName.map { letters(plain($0)) == title } == true }
+        func known(_ a: Answer) -> Bool { letters(a.artistName ?? "").contains(artist) }
+        return fits.sorted { (known($0) ? 0 : 1, abs($0.duration! - duration)) < (known($1) ? 0 : 1, abs($1.duration! - duration)) }.lazy.compactMap { Lyrics(lrc: $0.syncedLyrics!) }.first
     }
+    /// The title without extras such as (From "A Film"), [Live] or - Remastered 2011.
+    static func plain(_ title: String) -> String {
+        let s = title.replacing(/\s*[(\[][^)\]]*[)\]]/, with: "").replacing(/\s+-\s+.*$/, with: "").trimmingCharacters(in: .whitespaces); return s.isEmpty ? title : s
+    }
+    private static func letters(_ s: String) -> String { String(String.UnicodeScalarView(s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).unicodeScalars.filter { $0.properties.isAlphabetic || $0.properties.numericType != nil })) }
     public func lyrics(for t: Track, duration: Double?) async throws -> Lyrics? {
         let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 10; c.urlCache = nil; c.httpCookieStorage = nil
         let session = URLSession(configuration: c); defer { session.finishTasksAndInvalidate() }   // keep no connection open
-        let (d, r) = try await session.data(for: Self.request(t, duration: duration)), code = (r as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 404 { return nil }
-        guard code == 200 else { throw Failure.busy(code) }
-        return try Self.read(d)
+        func get(_ q: URLRequest) async throws -> Data? {
+            let (d, r) = try await session.data(for: q), code = (r as? HTTPURLResponse)?.statusCode ?? 0
+            guard code == 200 || code == 404 else { throw Failure.busy(code) }; return code == 200 ? d : nil
+        }
+        if let d = try await get(Self.request(t, duration: duration)), let l = try Self.read(d) { return l }
+        guard let duration else { return nil }      // nothing to tell a likely match from a wrong one
+        for q in Self.searches(t) { if let d = try await get(q), let l = try Self.pick(d, for: t, duration: duration) { return l } }
+        return nil
     }
 }
 
