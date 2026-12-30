@@ -1,0 +1,125 @@
+#include "canvas.h"
+#include <algorithm>
+#include <cmath>
+
+namespace spindle {
+namespace { float roundDistance(float px, float py, RectF r, float rad) {
+    rad = std::min(rad, std::min(r.w, r.h) / 2);
+    float x = std::fabs(px - r.x - r.w / 2) - r.w / 2 + rad, y = std::fabs(py - r.y - r.h / 2) - r.h / 2 + rad;
+    return std::hypot(std::max(x, 0.f), std::max(y, 0.f)) + std::min(std::max(x, y), 0.f) - rad;
+} }
+
+template <class D, class S> void Canvas::paint(RectF a, D distance, S source) {
+    int x0 = std::max(0, int(std::floor(a.x - 1))), y0 = std::max(0, int(std::floor(a.y - 1))), x1 = std::min(im.w, int(std::ceil(a.x + a.w + 1))), y1 = std::min(im.h, int(std::ceil(a.y + a.h + 1)));
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+        float k = std::clamp(0.5f - distance(x + 0.5f, y + 0.5f), 0.f, 1.f); if (k <= 0) continue;
+        Colour c = source(x, y); k *= c.a; uint8_t* p = im.at(x, y); float v[4] = {c.b * 255, c.g * 255, c.r * 255, 255};
+        for (int i = 0; i < 4; i++) p[i] = uint8_t(std::lround(v[i] * k + p[i] * (1 - k)));
+    }
+}
+void Canvas::fill(Colour c) { for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) { uint8_t* p = im.at(x, y); p[0] = uint8_t(std::lround(c.b * 255)); p[1] = uint8_t(std::lround(c.g * 255)); p[2] = uint8_t(std::lround(c.r * 255)); p[3] = 255; } }
+void Canvas::round(RectF r, float rad, Colour c) { paint(r, [&](float x, float y) { return roundDistance(x, y, r, rad); }, [&](int, int) { return c; }); }
+void Canvas::ring(RectF r, float rad, float w, Colour c) { paint(r.inset(-w), [&](float x, float y) { return std::fabs(roundDistance(x, y, r, rad)) - w / 2; }, [&](int, int) { return c; }); }
+void Canvas::disc(float cx, float cy, float r, Colour c) { round({cx - r, cy - r, 2 * r, 2 * r}, r, c); }
+void Canvas::line(float ax, float ay, float bx, float by, float w, Colour c) {
+    RectF a{std::min(ax, bx) - w, std::min(ay, by) - w, std::fabs(ax - bx) + 2 * w, std::fabs(ay - by) + 2 * w}; float dx = bx - ax, dy = by - ay, n = std::max(dx * dx + dy * dy, 1e-6f);
+    paint(a, [&](float x, float y) { float t = std::clamp(((x - ax) * dx + (y - ay) * dy) / n, 0.f, 1.f); return std::hypot(x - ax - t * dx, y - ay - t * dy) - w / 2; }, [&](int, int) { return c; });
+}
+void Canvas::picture(const Image& p, RectF r, float rad) {
+    int x0 = int(std::lround(r.x)), y0 = int(std::lround(r.y)), w = int(std::lround(r.w)), h = int(std::lround(r.h)); if (w < 1 || h < 1 || p.w < 1) return;
+    Image f = fitted(p, w, h); RectF box{float(x0), float(y0), float(w), float(h)};
+    paint(box, [&](float x, float y) { return roundDistance(x, y, box, rad); }, [&](int x, int y) {
+        const uint8_t* q = f.at(std::clamp(x - x0, 0, w - 1), std::clamp(y - y0, 0, h - 1)); return Colour{q[2] / 255.f, q[1] / 255.f, q[0] / 255.f}; });
+}
+
+Image trayIcon(int size, bool white) {
+    Image i(size, size); Canvas c(i); float k = size / 18.f, v = white ? 1 : 0; Colour ink{v, v, v};
+    c.ring({(7.4f - 5.9f) * k, (10.2f - 5.9f) * k, 11.8f * k, 11.8f * k}, 5.9f * k, 1.5f * k, ink); c.disc(7.4f * k, 10.2f * k, 1.7f * k, ink); c.disc(15.4f * k, 2.9f * k, 1.5f * k, ink);
+    c.line(15.4f * k, 3 * k, 15.4f * k, 9.6f * k, 1.6f * k, ink); c.line(15.4f * k, 9.6f * k, 12.7f * k, 12.6f * k, 1.6f * k, ink);
+    return i;       // black or white, multiplied by alpha: see paint
+}
+
+Theme Theme::make(bool d, Colour accent) {
+    float v = d ? 1 : 0;
+    return {d, d ? Colour{0.173f, 0.173f, 0.173f} : Colour{0.976f, 0.976f, 0.976f}, d ? Colour{1, 1, 1} : Colour{0.106f, 0.106f, 0.106f}, d ? Colour{0.81f, 0.81f, 0.81f} : Colour{0.38f, 0.38f, 0.38f},
+            {v, v, v, d ? 0.36f : 0.30f}, {v, v, v, d ? 0.08f : 0.06f}, {v, v, v, d ? 0.06f : 0.04f}, {v, v, v, d ? 0.04f : 0.025f}, {v, v, v, d ? 0.09f : 0.08f}, accent};
+}
+
+MenuLayout::MenuLayout(int n) {
+    const float side = 12, gap = 6; float y = 4;
+    rows.push_back({Item::song, 0, {4, y, width - 8, 64}}); y += 64;
+    if (n > 1) {
+        int across = std::min(3, n); float w = std::floor((width - 2 * side - gap * (across - 1)) / across), h = std::round(w * 9 / 14) + 26;
+        for (int i = 0; i < n; i++) rows.push_back({Item::room, i, {side + (i % 3) * (w + gap), y + 2 + (i / 3) * (h + gap), w, h}});
+        y += 2 + ((n + 2) / 3) * (h + gap);
+    }
+    auto line = [&] { lines.push_back(y + 4); y += 9; };
+    auto row = [&](Item i) { rows.push_back({i, 0, {4, y, width - 8, 34}}); y += 34; };
+    line(); row(Item::battery); row(Item::login); line(); row(Item::visible); row(Item::quit); height = y + 4;
+}
+int MenuLayout::move(int from, Key k) const {
+    std::vector<int> stops; for (int i = 0; i < int(rows.size()); i++) if (rows[i].item != Item::song) stops.push_back(i);
+    if (from < 0 || rows[from].item == Item::song) return k == Key::up ? stops.back() : stops.front();
+    int at = int(std::find(stops.begin(), stops.end(), from) - stops.begin()), n = int(stops.size()), rooms = 0;
+    for (int s : stops) rooms += rows[s].item == Item::room;
+    if (k == Key::left || k == Key::right) return rows[from].item != Item::room ? from : stops[(at + (k == Key::left ? rooms - 1 : 1)) % rooms];
+    if (rows[from].item != Item::room) { int to = at + (k == Key::down ? 1 : n - 1); return to < n ? stops[to] : to == n ? stops[0] : stops[to % n]; }
+    int to = at + (k == Key::down ? 3 : -3);
+    if (k == Key::down) return to < rooms ? stops[to] : stops[rooms % n];
+    return to >= 0 ? stops[to] : stops[n - 1];
+}
+
+std::string MenuState::title() const { return !track ? "Nothing playing" : track->title.empty() ? track->album : track->title; }
+std::string MenuState::artist() const { return track ? track->artist : "Try Spotify or Apple Music"; }
+std::string MenuState::label(const MenuRow& r) const {
+    switch (r.item) {
+    case Item::song: return artist().empty() ? title() : title() + ", " + artist();
+    case Item::room: return rooms[r.index].title();
+    case Item::battery: return "Keep Spinning on Battery";
+    case Item::login: return "Open at Login";
+    case Item::visible: return shown ? "Hide Spindle" : "Show Spindle";
+    default: return "Quit Spindle";
+    }
+}
+
+Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k, const Text& text) {
+    Image im(int(std::lround(MenuLayout::width * k)), int(std::lround(l.height * k))); Canvas c(im); c.fill(t.back);
+    auto px = [&](RectF r) { return RectF{r.x * k, r.y * k, r.w * k, r.h * k}; };
+    for (float y : l.lines) c.round({0, std::floor(y * k), float(im.w), std::max(1.f, std::round(k))}, 0, t.line);
+    for (int i = 0; i < int(l.rows.size()); i++) {
+        const MenuRow& r = l.rows[i]; const RectF& b = r.box; bool hot = s.hot == i, down = s.down == i; std::string name = s.label(r);
+        if (r.item == Item::song) {
+            RectF box = px({b.x + 10, b.y + 9, 46, 46}); c.round(box, 6 * k, t.box);
+            if (s.track && s.cover) c.picture(*s.cover, box, 6 * k);
+            else { float x = box.x + box.w / 2, y = box.y + box.h / 2; c.ring({x - 13.5f * k, y - 13.5f * k, 27 * k, 27 * k}, 13.5f * k, 1.5f * k, t.faint); c.disc(x, y, 4 * k, t.faint); }
+            float x = b.x + 68, w = b.w - 80; bool one = s.artist().empty();
+            text(im, s.title(), px({x, b.y + (one ? 22 : 12), w, 20}), Style::strong, t.text, false, false);
+            if (!one) text(im, s.artist(), px({x, b.y + 32, w, 18}), Style::small, t.soft, false, false);
+        } else if (r.item == Item::room) {
+            RectF box = px({b.x + 3, b.y + 3, b.w - 6, b.h - 26}); bool on = s.room == r.index; c.round(box, 6 * k, t.box);
+            if (r.index < int(s.pictures.size()) && s.pictures[r.index]) c.picture(*s.pictures[r.index], box, 6 * k);
+            if (on || hot) c.ring(box.inset(-2 * k), 8 * k, 2 * k, on ? t.accent : t.faint);
+            if (hot && s.keys) c.ring(box.inset(1 * k), 5 * k, 2 * k, t.text);
+            text(im, name, px({b.x, b.y + b.h - 20, b.w, 18}), on ? Style::smallStrong : Style::small, on || hot ? t.text : t.soft, true, false);
+        } else {
+            if (hot || down) c.round(px(b), 4 * k, down ? t.press : t.hover);
+            if (hot && s.keys) c.ring(px(b).inset(1 * k), 3 * k, 2 * k, t.text);
+            if ((r.item == Item::battery && s.battery) || (r.item == Item::login && s.login)) {
+                float x = (b.x + 12) * k, y = (b.y + 17) * k; c.line(x, y, x + 3.6f * k, y + 3.8f * k, 1.4f * k, t.text); c.line(x + 3.6f * k, y + 3.8f * k, x + 10.6f * k, y - 4.2f * k, 1.4f * k, t.text);
+            }
+            text(im, name, px({b.x + 34, b.y, b.w - 74, b.h}), Style::body, t.text, false, false);
+            if (r.item == Item::visible || r.item == Item::quit) text(im, r.item == Item::quit ? "Q" : "H", px({b.x + b.w - 40, b.y, 28, b.h}), Style::small, t.soft, false, true);
+        }
+    }
+    return im;
+}
+
+Rect placeMenu(const Rect& icon, const Rect& work, int w, int h, int gap) {
+    int cx = (icon.x0 + icon.x1) / 2, cy = (icon.y0 + icon.y1) / 2, x = cx - w / 2, y = cy - h / 2;
+    if (cy >= work.y1) y = work.y1 - h - gap; else if (cy < work.y0) y = work.y0 + gap;            // taskbar below or above
+    else if (cx >= work.x1) x = work.x1 - w - gap; else if (cx < work.x0) x = work.x0 + gap;       // or at a side
+    else y = icon.y0 - h - gap < work.y0 ? icon.y1 + gap : icon.y0 - h - gap;                      // or in the pop-up with hidden icons
+    x = std::max(work.x0 + gap, std::min(x, work.x1 - w - gap)); y = std::max(work.y0 + gap, std::min(y, work.y1 - h - gap));
+    return {x, y, x + w, y + h};
+}
+}

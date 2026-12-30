@@ -1,0 +1,252 @@
+#include "desktop.h"
+#include "../core/songdisplay.h"
+#include "pictures.h"
+#include <algorithm>
+#include <dwmapi.h>
+#include <wtsapi32.h>
+
+namespace spindle {
+static Desktop* self = nullptr;
+static const wchar_t* className = L"SpindleDesktop";
+static const GUID batterySaver{0xE00958C0, 0xC213, 0x4ACE, {0xAC, 0x77, 0xFE, 0xCC, 0xED, 0x2E, 0xEE, 0xA5}};
+static const GUID powerSource{0x5D3E9A59, 0xE9D5, 0x4B00, {0xA6, 0xBD, 0xFF, 0x34, 0xFF, 0x51, 0x65, 0x48}};
+static const GUID displayState{0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47}};
+
+// MARK: finding the place behind the icons
+
+/// Where the window goes: inside `parent`, directly behind `icons` if that is set.
+struct Place { HWND parent = nullptr, icons = nullptr; bool raised = false; };
+
+/// Explorer has two layouts. Since Windows 11 24H2 the icons and the wallpaper are both layers inside Progman, and we go between them.
+/// Before that, a message makes Explorer put the icons in one window and leave a second, WorkerW, behind it for us.
+static Place findPlace() {
+    HWND progman = FindWindowW(L"Progman", nullptr); Place p; if (!progman) return p;
+    auto raised = [&] { return (GetWindowLongPtrW(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) != 0; };
+    auto find = [&] {
+        p = {}; HWND icons = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
+        if (raised()) { if (icons) p = {progman, icons, true}; return; }
+        if (icons) return;                       // not split yet: nothing sits behind the icons
+        for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"WorkerW", nullptr));) if (FindWindowExW(w, nullptr, L"SHELLDLL_DefView", nullptr)) { p.parent = FindWindowExW(nullptr, w, L"WorkerW", nullptr); return; }
+    };
+    find();
+    if (p.raised ? !FindWindowExW(progman, nullptr, L"WorkerW", nullptr) : !p.parent) {
+        DWORD_PTR r; SendMessageTimeoutW(progman, 0x052C, 0xD, 0, SMTO_NORMAL, 1000, &r); SendMessageTimeoutW(progman, 0x052C, 0xD, 1, SMTO_NORMAL, 1000, &r); find();
+        if (!p.parent) { SendMessageTimeoutW(progman, 0x052C, 0, 0, SMTO_NORMAL, 1000, &r); find(); }
+    }
+    return p;
+}
+
+// MARK: displays
+
+static bool isBuiltIn(const wchar_t* device) {
+    UINT32 np = 0, nm = 0; if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm)) return false;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np); std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr)) return false;
+    for (UINT32 i = 0; i < np; i++) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME s{}; s.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof s, paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id};
+        if (DisplayConfigGetDeviceInfo(&s.header) || lstrcmpW(s.viewGdiDeviceName, device)) continue;
+        auto t = unsigned(paths[i].targetInfo.outputTechnology); if (t == 0x80000000u || t == 6 || t == 11 || t == 13) return true;     // internal, LVDS, embedded DisplayPort, embedded UDI
+    }
+    return false;
+}
+static HMONITOR chooseMonitor(RECT& area) {
+    std::vector<HMONITOR> all; EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM p) -> BOOL { reinterpret_cast<std::vector<HMONITOR>*>(p)->push_back(m); return TRUE; }, LPARAM(&all));
+    std::vector<DisplayInfo> info; std::vector<RECT> rects;
+    for (auto m : all) {
+        MONITORINFOEXW i{}; i.cbSize = sizeof i; GetMonitorInfoW(m, &i); rects.push_back(i.rcMonitor); const RECT& r = i.rcMonitor;
+        info.push_back({int(info.size()), isBuiltIn(i.szDevice), (i.dwFlags & MONITORINFOF_PRIMARY) != 0, 1ll * (r.right - r.left) * (r.bottom - r.top)});
+        note("display %ls %ldx%ld at %ld,%ld%s%s", i.szDevice, r.right - r.left, r.bottom - r.top, r.left, r.top, info.back().builtIn ? " built in" : "", info.back().main ? " main" : "");
+    }
+    auto pick = chooseDisplay(info); if (!pick) return nullptr;
+    area = rects[*pick]; return all[*pick];
+}
+
+// MARK: life
+
+Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load)
+    : rooms(Room::available(scenes)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png") {
+    self = this; const Room* r = Room::pick(narrow(setting(L"Room").c_str()), rooms); if (r) room = r->id;
+    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1";
+    WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = className; RegisterClassW(&c);
+    covers.onChange = [this](unsigned parts) {
+        if (parts & Parts::pile) disk.run([p = covers.pile, f = pileFile] { if (p) savePicture(*p, f); });
+        redraw(parts, true);
+    };
+    SYSTEM_POWER_STATUS s; policy.pluggedIn = GetSystemPowerStatus(&s) && s.ACLineStatus != 0; readSettings();
+    for (auto* g : {&powerSource, &batterySaver, &displayState}) if (auto h = RegisterPowerSettingNotification(mainWindow, g, DEVICE_NOTIFY_WINDOW_HANDLE)) power.push_back(h);
+    WTSRegisterSessionNotification(mainWindow, NOTIFY_FOR_THIS_SESSION);
+}
+Desktop::~Desktop() {
+    hide(); for (auto h : power) UnregisterPowerSettingNotification(h);
+    WTSUnRegisterSessionNotification(mainWindow); cancel(restTimer); self = nullptr;
+}
+void Desktop::readSettings() { BOOL on = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0); policy.reduceMotion = !on; }
+void Desktop::setSpinOnBattery(bool on) { policy.spinOnBattery = on; setSetting(L"SpinOnBattery", on ? L"1" : L"0"); refresh(true); }
+
+void Desktop::show() { isShown = true; attempts = 0; rebuild(); }
+void Desktop::hide() { isShown = false; cancel(rebuildTimer); close(); }
+void Desktop::close() {
+    watch(false); cancel(lookTimer); opening++; stage.reset(); target.reset();
+    if (graphics) graphics->dcomp->Commit();
+    if (hwnd) { closing = true; DestroyWindow(hwnd); closing = false; hwnd = nullptr; }
+    graphics.reset(); parent = nullptr; monitor = nullptr;
+}
+void Desktop::rebuildSoon(int ms) { cancel(rebuildTimer); if (isShown) rebuildTimer = later(ms, [this] { rebuildTimer = 0; rebuild(); }); }
+
+/// Puts the window where it belongs, making it if needed.
+void Desktop::rebuild() {
+    if (!isShown) return;
+    RECT r{}; HMONITOR m = chooseMonitor(r); Place p = m ? findPlace() : Place{};
+    if (!p.parent) { note("no desktop to sit on yet"); close(); if (++attempts < 8) rebuildSoon(attempts * 1000); return; }    // Explorer may still be starting
+    if (graphics && !graphics->healthy()) { note("graphics were reset"); close(); }
+    if (hwnd && parent != p.parent) close();
+    int w = r.right - r.left, h = r.bottom - r.top; bool resized = w != area.right - area.left || h != area.bottom - area.top; POINT at{r.left, r.top}; ScreenToClient(p.parent, &at);
+    if (!hwnd) {
+        graphics = Graphics::make(); if (!graphics) { if (++attempts < 8) rebuildSoon(attempts * 2000); return; }
+        hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP, className, L"", WS_CHILD | WS_DISABLED, at.x, at.y, w, h, p.parent, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (!hwnd) { note("no window: %lu", GetLastError()); close(); if (++attempts < 8) rebuildSoon(attempts * 2000); return; }
+        SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA); parent = p.parent; resized = true;
+        HRESULT hr = graphics->dcomp->CreateTargetForHwnd(hwnd, FALSE, target.put()); if (FAILED(hr)) { note("no target: %08lx", (unsigned long)hr); close(); return; }
+    }
+    SetWindowPos(hwnd, p.raised ? p.icons : HWND_TOP, at.x, at.y, w, h, SWP_NOACTIVATE);       // behind the icons; before 24H2 they are in a window of their own
+    monitor = m; area = r; attempts = 0; note("window %dx%d, %s desktop", w, h, p.raised ? "layered" : "classic");
+    if (resized || !stage) open(); else refresh(false);
+}
+
+/// Prepares the chosen room out of sight and swaps it in once it is ready, so the wallpaper never flashes through.
+void Desktop::open() {
+    const Room* r = Room::pick(room, rooms); if (!r || !hwnd) return;
+    int mine = ++opening, w = area.right - area.left, h = area.bottom - area.top;
+    auto art = covers.art, old = covers.pile; auto track = covers.track;
+    background([this, mine, w, h, folder = r->folder, art, old, track] {
+        auto p = RoomPictures::read(folder, w, h); auto s = std::make_shared<Patches>();
+        if (p) { Compositor c(p->assets); s->now = c.patch(Slot::now, art.get()); s->label = c.label(art.get()); s->pile = c.patch(Slot::pile, old.get()); if (p->assets->has(Slot::display)) { Image d = SongDisplay::draw(track, drawSmooth); s->display = c.patch(Slot::display, &d); } }
+        post([this, mine, w, h, p, s, art, old, track] {
+            if (mine != opening || !hwnd) return;
+            if (!p) { note("cannot read the room"); return; }
+            auto next = std::make_shared<Stage>(graphics, p->assets);
+            if (!next->build(*p, w, h)) { note("cannot build the room"); rebuildSoon(2000); return; }
+            next->show(*s, false); stage = next; target->SetRoot(stage->root()); refresh(false); HRESULT hr = graphics->dcomp->Commit();
+            if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_SHOWNA);
+            note("room %s shown at %dx%d (%08lx)", p->assets->folder.c_str(), w, h, (unsigned long)hr);
+            unsigned changed = (art != covers.art ? unsigned(Parts::cover) : 0) | (old != covers.pile ? unsigned(Parts::pile) : 0) | (track != covers.track ? unsigned(Parts::display) : 0);
+            if (changed) redraw(changed, true);
+            later(1000, [this] { if (graphics) graphics->rest(); });
+        });
+    });
+}
+void Desktop::choose(const Room& r) { if (r.id == room) return; room = r.id; setSetting(L"Room", wide(room)); if (isShown) open(); }
+
+void Desktop::music(const PlayerState& s) {
+    policy.playing = s.playing;
+    if (cue.starts(s)) {
+        policy.resting = false; cancel(restTimer);       // one wake-up, then nothing until the next song
+        restTimer = later(10000, [this] { restTimer = 0; policy.resting = true; refresh(true); });
+    }
+    note("music: %s, %s", s.track ? s.track->title.c_str() : "-", s.playing ? "playing" : "paused");
+    look(); refresh(true); covers.follow(s);
+}
+
+// MARK: drawing
+
+/// Draws one change at a time and folds any that arrive meanwhile into one more, always from the latest covers.
+void Desktop::redraw(unsigned parts, bool animated) { waiting |= parts; waitingAnimated = animated; if (!drawing) drawNext(); }
+void Desktop::drawNext() {
+    if (!waiting || !stage) { waiting = 0; return; }      // a room that opens later starts from the latest covers
+    unsigned parts = std::exchange(waiting, 0u); bool animated = waitingAnimated; drawing = true;
+    background([this, parts, animated, to = std::weak_ptr(stage), a = stage->assets, art = covers.art, old = covers.pile, track = covers.track] {
+        Compositor c(a); auto p = std::make_shared<Patches>();
+        if (parts & Parts::cover) { p->now = c.patch(Slot::now, art.get()); p->label = c.label(art.get()); }
+        if (parts & Parts::pile) p->pile = c.patch(Slot::pile, old.get());
+        if (parts & Parts::display && a->has(Slot::display)) { Image d = SongDisplay::draw(track, drawSmooth); p->display = c.patch(Slot::display, &d); }
+        post([this, p, animated, to] {
+            drawing = false;
+            if (auto s = to.lock(); s && s == stage) { s->show(*p, animated && sceneSeen && !asleep && !locked && !policy.reduceMotion); if (graphics) graphics->rest(); }
+            drawNext();
+        });
+    });
+}
+void Desktop::refresh(bool animated) {
+    policy.displayAwake = !asleep && !locked; if (!stage) return;
+    watch(policy.playing && policy.displayAwake);
+    note("playing %d visible %d awake %d saver %d still %d resting %d plugged in %d: moving %d", policy.playing, policy.visible, policy.displayAwake, policy.lowPower, policy.reduceMotion, policy.resting, policy.pluggedIn, policy.mayMove());
+    stage->update(policy.playing, policy.mayMove(), animated && policy.visible && policy.displayAwake && !policy.reduceMotion);
+}
+
+// MARK: being covered
+
+/// Works out what can be seen past the other windows. Only the player moves, so only the player matters for the record.
+void Desktop::look() {
+    if (!stage || !hwnd) return;
+    std::vector<Rect> over;
+    EnumWindows([](HWND w, LPARAM p) -> BOOL {
+        if (!IsWindowVisible(w) || IsIconic(w)) return TRUE;
+        LONG_PTR x = GetWindowLongPtrW(w, GWL_EXSTYLE); DWORD pid = 0; GetWindowThreadProcessId(w, &pid); if (x & WS_EX_TRANSPARENT || pid == GetCurrentProcessId()) return TRUE;
+        if (x & WS_EX_LAYERED) { BYTE a = 255; DWORD f = 0; if (!GetLayeredWindowAttributes(w, nullptr, &a, &f) || f & LWA_COLORKEY || (f & LWA_ALPHA && a < 255)) return TRUE; }      // see-through
+        DWORD cloaked = 0; DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked); if (cloaked) return TRUE;
+        wchar_t c[32] = L""; GetClassNameW(w, c, 32); if (!lstrcmpW(c, L"Progman") || !lstrcmpW(c, L"WorkerW")) return TRUE;
+        RECT r; if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r)) && !GetWindowRect(w, &r)) return TRUE;
+        if (HRGN g = CreateRectRgn(0, 0, 0, 0)) { int k = GetWindowRgn(w, g); DeleteObject(g); if (k == COMPLEXREGION || k == NULLREGION) return TRUE; }      // cut to a shape
+        reinterpret_cast<std::vector<Rect>*>(p)->push_back({int(r.left), int(r.top), int(r.right), int(r.bottom)}); return TRUE;
+    }, LPARAM(&over));
+    Rect m = stage->moving(); m = {m.x0 + int(area.left), m.y0 + int(area.top), m.x1 + int(area.left), m.y1 + int(area.top)};
+    bool player = isUncovered(m, over), any = isUncovered({int(area.left), int(area.top), int(area.right), int(area.bottom)}, over);
+    if (player != policy.visible || any != sceneSeen) note("player %s", player ? "in view" : "covered");
+    policy.visible = player; sceneSeen = any;
+}
+void Desktop::lookSoon() { if (!lookTimer) lookTimer = later(200, [this] { lookTimer = 0; bool was = policy.visible; look(); if (policy.visible != was) refresh(false); }); }
+/// Listens for windows being moved only while music plays, so nothing wakes Spindle otherwise.
+void Desktop::watch(bool on) {
+    const DWORD range[][2] = {{EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND}, {EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND}, {EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND}, {0x8017, 0x8018}};   // the last is cloaking, for virtual desktops
+    if (on == (hooks[0] != nullptr)) return;
+    for (int i = 0; i < 4; i++) { if (hooks[i]) { UnhookWinEvent(hooks[i]); hooks[i] = nullptr; } if (on) hooks[i] = SetWinEventHook(range[i][0], range[i][1], nullptr, moved, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS); }
+    if (on) { moved(nullptr, EVENT_SYSTEM_FOREGROUND, nullptr, 0, 0, 0, 0); return; }
+    if (hookedWindow) UnhookWinEvent(hookedWindow);
+    hookedWindow = nullptr; hookedThread = 0;
+}
+void CALLBACK Desktop::moved(HWINEVENTHOOK, DWORD event, HWND w, LONG object, LONG child, DWORD, DWORD) {
+    Desktop* d = self; if (!d) return;
+    if (event == EVENT_OBJECT_LOCATIONCHANGE && (object != OBJID_WINDOW || child || GetAncestor(w, GA_ROOT) != w)) return;     // carets and scrolling
+    if (event == EVENT_SYSTEM_FOREGROUND) {     // maximising has no event of its own, so follow the window in front
+        DWORD pid = 0, t = GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        if (t != d->hookedThread) { if (d->hookedWindow) UnhookWinEvent(d->hookedWindow); d->hookedWindow = t && pid != GetCurrentProcessId() ? SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, moved, pid, t, WINEVENT_OUTOFCONTEXT) : nullptr; d->hookedThread = d->hookedWindow ? t : 0; }
+    }
+    d->lookSoon();
+}
+
+// MARK: what Windows says
+
+void Desktop::explorerRestarted() { attempts = 0; rebuildSoon(500); }
+void Desktop::heard(UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+    case WM_DISPLAYCHANGE: attempts = 0; rebuildSoon(400); break;
+    case WM_SETTINGCHANGE:
+        if (w == SPI_SETCLIENTAREAANIMATION) { readSettings(); refresh(false); }
+        if (w == SPI_SETDESKWALLPAPER) rebuildSoon(1000);        // Explorer may have rearranged its layers
+        break;
+    case WM_WTSSESSION_CHANGE:
+        if (w == WTS_SESSION_LOCK || w == WTS_CONSOLE_DISCONNECT) locked = true; else if (w == WTS_SESSION_UNLOCK || w == WTS_CONSOLE_CONNECT) locked = false; else break;
+        look(); refresh(false); if (!locked) rebuildSoon(500);
+        break;
+    case WM_POWERBROADCAST:
+        if (w == PBT_APMRESUMEAUTOMATIC) rebuildSoon(1500);
+        if (w == PBT_POWERSETTINGCHANGE) {
+            auto* s = reinterpret_cast<POWERBROADCAST_SETTING*>(l); DWORD v = s->DataLength >= 4 ? *reinterpret_cast<DWORD*>(s->Data) : 0; bool quiet = false;
+            if (IsEqualGUID(s->PowerSetting, powerSource)) policy.pluggedIn = v == 0;
+            else if (IsEqualGUID(s->PowerSetting, batterySaver)) policy.lowPower = v != 0;
+            else if (IsEqualGUID(s->PowerSetting, displayState)) { asleep = v == 0; quiet = true; look(); }
+            refresh(!quiet);
+        }
+        break;
+    }
+}
+LRESULT CALLBACK Desktop::proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCHITTEST) return HTTRANSPARENT;
+    if (m == WM_ERASEBKGND) return 1;
+    if (m == WM_PAINT) { ValidateRect(h, nullptr); return 0; }
+    if (m == WM_NCDESTROY && self && self->hwnd == h && !self->closing) {      // Explorer closed and took our window with it
+        self->hwnd = nullptr; note("the desktop went away"); post([] { if (self) { self->close(); self->explorerRestarted(); } });
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+}
