@@ -80,6 +80,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         refresh(animated: true)
         if let s { covers.follow(s) }
     }
+    var song: (track: Track?, cover: CGImage?) { (covers.track, covers.art) }
     func retryCover() { covers.retry() }
 
     private func rebuild() {

@@ -24,7 +24,7 @@ Press play and the needle drops. Your album leans beside the player and becomes 
 |:---:|:---:|
 | ![The turntable in low evening sun](docs/golden-hour.jpg) | ![The turntable beside a glowing lamp](docs/lamplight.jpg) |
 
-Night City is the one at the top. Switch any time from the menu bar, under **Scene**.
+Night City is the one at the top. Switch any time from Spindle's icon in the menu bar.
 
 ## Install
 

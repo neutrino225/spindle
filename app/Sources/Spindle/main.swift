@@ -32,15 +32,21 @@ import SpindleCore
     func menuNeedsUpdate(_ m: NSMenu) {
         watcher.recheck(); m.removeAllItems()
         func add(_ t: String, _ a: Selector, on: Bool = false, key: String = "") { let i = m.addItem(withTitle: t, action: a, keyEquivalent: key); i.target = self; i.state = on ? .on : .off }
-        add(desktop.isShown ? "Hide Spindle" : "Show Spindle", #selector(toggle))
+        func add(_ v: NSView) { let i = NSMenuItem(); i.view = v; m.addItem(i) }
+        let width = 280.0, song = desktop.song
+        add(SongView(track: song.track, cover: song.cover, width: width))
         if desktop.scenes.count > 1 {
-            let sub = NSMenu(), top = m.addItem(withTitle: "Scene", action: nil, keyEquivalent: ""); top.submenu = sub
-            for (n, s) in desktop.scenes.enumerated() { let i = sub.addItem(withTitle: s.title, action: #selector(scene), keyEquivalent: ""); i.target = self; i.tag = n; i.state = s == desktop.scene ? .on : .off }
+            add(RoomsView(scenes: desktop.scenes, current: desktop.scene, width: width) { [weak self] in self?.desktop.choose($0) })
+            for n in desktop.scenes.indices.prefix(9) {     // the number keys choose a room too
+                let i = m.addItem(withTitle: desktop.scenes[n].title, action: #selector(scene), keyEquivalent: "\(n + 1)"); i.keyEquivalentModifierMask = []
+                i.target = self; i.tag = n; i.isHidden = true; i.allowsKeyEquivalentWhenHidden = true
+            }
         }
+        m.addItem(.separator())
         add("Keep Spinning on Battery", #selector(spinning), on: desktop.spinOnBattery)
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
         for p in watcher.denied.sorted(by: { $0.rawValue < $1.rawValue }) { add("Allow Access to \(p.name)…", #selector(privacy)) }
-        m.addItem(.separator()); add("Quit Spindle", #selector(quit), key: "q")
+        m.addItem(.separator()); add(desktop.isShown ? "Hide Spindle" : "Show Spindle", #selector(toggle), key: "h"); add("Quit Spindle", #selector(quit), key: "q")
     }
     @objc private func toggle() { desktop.isShown ? desktop.hide() : desktop.show() }
     @objc private func scene(_ i: NSMenuItem) { desktop.choose(desktop.scenes[i.tag]) }
