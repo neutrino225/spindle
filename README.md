@@ -63,6 +63,7 @@ Spotify and Apple Music announce song changes themselves, so nothing is polled a
 | Folder | What's in it |
 |---|---|
 | [`app`](app) | The Mac app, in Swift with no third-party packages |
+| [`windows`](windows) | The Windows app, in C++. Not released yet |
 | [`scene`](scene) | The Blender scripts that build and export the rooms |
 | [`site`](site) | The website |
 | [`logo`](logo) | The icon |
