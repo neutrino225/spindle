@@ -27,14 +27,14 @@ if ! command -v $T-g++-posix >/dev/null; then
 fi
 O=$B/win; mkdir -p $O; P=()
 # No paths of this computer, no debug details, and only the parts that are used.
-F="-std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-unknown-pragmas -Wno-cast-function-type -ffunction-sections -fdata-sections -fno-ident -s -municode -DUNICODE -D_UNICODE"
+F="-std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-unknown-pragmas -Wno-cast-function-type -Wno-array-bounds -ffunction-sections -fdata-sections -fno-ident -s -municode -DUNICODE -D_UNICODE"
 for f in $CORE; do $T-g++-posix $F -c src/core/$f.cpp -o $O/$f.o & P+=($!); done
 for f in $APP main; do $T-g++-posix $F -c src/app/$f.cpp -o $O/$f.o & P+=($!); done
 for f in tests probe; do $T-g++-posix $F -c tests/$f.cpp -o $O/$f.o & P+=($!); done
 $T-windres -c 65001 -DVERSION_NUMBERS="${V//./,},0" -DVERSION_TEXT="\\\"$V\\\"" res/spindle.rc -O coff -o $O/spindle.res & P+=($!); all "${P[@]}"
 C=(); for f in $CORE $APP; do C+=($O/$f.o); done; P=()
 L="-static -Wl,--gc-sections,--dynamicbase,--nxcompat,--high-entropy-va,--no-insert-timestamp -ldcomp -ld3d11 -ldxgi -ldxguid -ldwmapi -lwtsapi32 -lwindowscodecs -lruntimeobject -lcomctl32 -lshell32 -lole32 -luuid -lgdi32 -ladvapi32"
-$T-g++-posix $F -mwindows "${C[@]}" $O/main.o $O/spindle.res -o $O/Spindle.exe $L & P+=($!)
+$T-g++-posix $F -mwindows "${C[@]}" $O/main.o $O/spindle.res -o $O/Spindle.exe $L -Wl,-Map=$O/Spindle.map & P+=($!)
 $T-g++-posix $F -mconsole "${C[@]}" $O/probe.o $O/spindle.res -o $O/probe.exe $L & P+=($!)
 $T-g++-posix ${F/-municode/} -mconsole "${C[@]}" $O/tests.o -o $O/tests.exe $L & P+=($!)
 all "${P[@]}"

@@ -64,6 +64,7 @@ constexpr UINT WM_RUN = WM_APP + 1, WM_TRAY = WM_APP + 2;
 bool runPosted(const MSG& m);       // handles WM_RUN and timers
 
 /// Writes to the file named by SPINDLE_LOG, if set.
+void noteCrashes();
 void note(const char* format, ...) __attribute__((format(printf, 1, 2)));
 
 std::wstring setting(const wchar_t* name, const wchar_t* fallback = L"");

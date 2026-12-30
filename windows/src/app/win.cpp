@@ -59,6 +59,16 @@ void note(const char* format, ...) {
     if (f != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(f, b, DWORD(n), &w, nullptr); CloseHandle(f); }
 }
 
+/// With SPINDLE_LOG set, a crash leaves the places in the program that led to it, to look up in build/win/Spindle.map.
+static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
+    auto base = reinterpret_cast<DWORD64>(GetModuleHandleW(nullptr)); DWORD64 end = base + reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew)->OptionalHeader.SizeOfImage;
+    note("crash %08lx at %llx, program at %llx, thread %lu", e->ExceptionRecord->ExceptionCode, e->ContextRecord->Rip, base, GetCurrentThreadId());
+    NT_TIB* t = reinterpret_cast<NT_TIB*>(NtCurrentTeb()); int n = 0;
+    for (auto* p = reinterpret_cast<DWORD64*>(e->ContextRecord->Rsp); p < t->StackBase && n < 24; p++) if (*p > base && *p < end) { note("  +%llx", *p - base); n++; }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+void noteCrashes() { if (GetEnvironmentVariableW(L"SPINDLE_LOG", nullptr, 0)) SetUnhandledExceptionFilter(crashed); }
+
 static const wchar_t* home = L"Software\\Spindle";
 std::wstring setting(const wchar_t* name, const wchar_t* fallback) {
     wchar_t b[260]; DWORD n = sizeof b;

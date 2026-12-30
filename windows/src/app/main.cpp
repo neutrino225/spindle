@@ -95,4 +95,4 @@ private:
 App* App::self = nullptr;
 }
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) { static spindle::App a; return a.run(); }
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) { spindle::noteCrashes(); static spindle::App a; return a.run(); }
