@@ -48,7 +48,7 @@ try {
     Expect 'it comes back after the desktop restarts' { Logged 'shown at' $n } 60; Start-Sleep 3; Shot '8-after-restart'
 
     '--- updating and removing'
-    $n = Lines; $was = (Get-Process Spindle).Id; Set-Content "$home_\keep.txt" 'not ours'; $u = Start-Process $Setup '/S' -PassThru -Wait; Expect 'an update asks the open app to quit and succeeds' { $u.ExitCode -eq 0 -and -not (Get-Process -Id $was -ErrorAction SilentlyContinue) }
+    $n = Lines; $was = (Get-Process Spindle).Id; Set-Content "$home_\keep.txt" 'not ours'; $u = Start-Process $Setup '/S' -PassThru; $null = $u.Handle; $null = $u.WaitForExit(60000); Expect 'an update asks the open app to quit and succeeds' { $u.HasExited -and $u.ExitCode -eq 0 -and -not (Get-Process -Id $was -ErrorAction SilentlyContinue) }
     Expect 'the updated app opens again by itself' { Logged 'shown at' $n } 40
     $c = (Get-ItemProperty $entry).UninstallString; $exe, $rest = $c -split '" ', 2; Start-Process $exe.Trim('"') $rest; Start-Sleep 3; Shot 'setup-5-remove'; Send button 0xF5
     Expect 'the app closes' { -not (Running) }; Expect 'nothing of ours is left' { -not (Test-Path "$home_\Spindle.exe") -and -not (Test-Path "$home_\Scenes") -and -not (Test-Path "$home_\Uninstall.exe") -and -not (Test-Path $entry) -and -not (Test-Path $link) -and -not (Test-Path 'HKCU:\Software\Spindle') -and -not (Test-Path "$env:LOCALAPPDATA\Spindle") }
