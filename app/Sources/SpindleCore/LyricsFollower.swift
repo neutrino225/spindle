@@ -23,6 +23,8 @@ public struct PlayPoint: Equatable, Sendable {
         self.source = source; self.patience = patience; self.ask = ask
     }
 
+    /// This song was looked up, and has no timed words.
+    public var isMissing: Bool { known.contains { $0.track == state?.track && $0.lyrics == nil } }
     /// Call this for everything a player says, even when the song is the same: it may have jumped. `at` is where the player says it is.
     public func follow(_ s: PlayerState?, at p: PlayPoint? = nil) {
         if s?.track != state?.track { set(nil) }

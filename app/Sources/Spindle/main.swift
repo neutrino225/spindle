@@ -49,7 +49,7 @@ import SpindleCore
         if desktop.hasLyrics {
             add("Show Lyrics", #selector(lyrics), on: desktop.showLyrics); let i = m.items.last!
             i.toolTip = "Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length."
-            if #available(macOS 14.4, *) { i.subtitle = "Looks up each song on lrclib.net" }
+            if #available(macOS 14.4, *) { i.subtitle = desktop.showLyrics && desktop.lyrics.isMissing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net" }
         }
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
         for p in watcher.denied.sorted(by: { $0.rawValue < $1.rawValue }) { add("Allow Access to \(p.name)…", #selector(privacy)) }

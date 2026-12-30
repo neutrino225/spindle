@@ -50,10 +50,11 @@ final class Deck: @unchecked Sendable {
             let d = try JSONSerialization.data(withJSONObject: rows.map { ["trackName": $0.0, "artistName": $0.1, "duration": $0.2 as Any? ?? NSNull(), "syncedLyrics": $0.3 as Any? ?? NSNull()] as [String: Any] })
             return LyricsLibrary.pick(try JSONDecoder().decode([LyricsLibrary.Answer].self, from: d), for: t, duration: 200)?.lyrics.lines.first?.text
         }
-        XCTAssertNil(try pick([("Paper Moon", "Composer", 230, "[00:01]long"), ("Paper Moon Two", "Composer", 200, "[00:01]other"), ("Paper Moon", "Composer", 200, nil), ("Paper Moon", "Composer", nil, "[00:01]unknown")]), "wrong length, wrong title, no times, no length")
+        XCTAssertNil(try pick([("Paper Moon", "Someone", 230, "[00:01]long"), ("Paper Moon Two", "Composer", 200, "[00:01]other"), ("Paper Moon", "Composer", 200, nil), ("Paper Moon", "Composer", nil, "[00:01]unknown")]), "wrong length, wrong title, no times, no length")
         XCTAssertEqual(try pick([("PAPER MOON", "Singer", 200, "[00:01]singer"), ("Paper Moon - Film Version", "Singer, Composer", 201, "[00:01]both")]), "both"); XCTAssertEqual(try pick([("Paper Moon", "Singer", 201, "[00:01]singer")]), "singer")
         XCTAssertEqual(try pick([("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है"), ("Paper Moon", "Singer", 201, "[00:01]baarish gaati hai")]), "baarish gaati hai"); XCTAssertEqual(try pick([("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है")]), "बारिश गाती है", "better than nothing")
         XCTAssertEqual(try pick([("Paper Moon", "Composer", 208.5, "[00:01]longer ending")]), "longer ending"); XCTAssertNil(try pick([("Paper Moon", "Stranger", 208.5, "[00:01]no")]), "too loose without the artist or album")
+        XCTAssertEqual(try pick([("Paper Moon", "Composer", 235, "[00:01]far"), ("Paper Moon", "Composer", 182, "[00:01]nearer")]), "nearer"); XCTAssertNil(try pick([("Paper Moon", "Composer", 250, "[00:01]no")]))
         XCTAssertNil(try pick([("Paper Moon", "Composer", 208.5, "[00:01]no\n[03:25]sung after the end")])); XCTAssertNil(try pick([("Paper Moon (Reprise)", "Composer", 200, "[00:01]no"), ("Paper Moon - Lo-Fi Mix", "Composer", 200, "[00:01]no")]), "another version")
         XCTAssertEqual(try pick([("Paper Moon", "Composer", 208, "[00:01]english"), ("Paper Moon", "Composer", 200, "[00:01]बारिश गाती है")]), "बारिश गाती है", "the right timing matters more")
         XCTAssertFalse(Lyrics(lrc: "[00:01]夜の窓")!.isInSouthAsianScript); XCTAssertTrue(Lyrics(lrc: "[00:01]کھڑکی پر بارش")!.isInSouthAsianScript)
@@ -80,7 +81,7 @@ final class Deck: @unchecked Sendable {
         f.follow(state("d")); XCTAssertNil(f.words, "the old song's words go at once")
     }
     func testNoLyricsAdvertsAndUnknownPosition() async {
-        deck.move(to: 1.0); let b = WordBook(["x": words]), f = make(b); f.follow(state("a")); await settle(60); XCTAssertNil(f.words)
+        deck.move(to: 1.0); let b = WordBook(["x": words]), f = make(b); f.follow(state("a")); await settle(60); XCTAssertNil(f.words); XCTAssertTrue(f.isMissing)
         f.follow(state("a")); f.follow(state("spotify:ad:1")); await settle(60); let asked = await b.asked; XCTAssertEqual(asked, ["a"], "a miss is remembered and an advert is never sent")
         deck.move(to: nil); f.follow(state("x")); await settle(60); XCTAssertNil(f.words, "better none than the wrong line")
         f.follow(state("x"), at: PlayPoint(position: 1.0, time: CACurrentMediaTime())); await settle(60); XCTAssertEqual(f.words, "one", "the player's own notice will do")

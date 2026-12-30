@@ -68,15 +68,17 @@ public struct LyricsLibrary: LyricsSource {
     struct Answer: Decodable { let trackName, artistName, albumName, syncedLyrics: String?, duration: Double? }
     static func read(_ d: Data) throws -> Lyrics? { try JSONDecoder().decode(Answer.self, from: d).syncedLyrics.flatMap { Lyrics(lrc: $0) } }
     /// The best of what the searches found, and whether nothing better could turn up. It must have the same title, and a length that
-    /// matches closely; or fairly closely with the same artist or album, as some releases fade out sooner.
+    /// matches closely; or fairly closely with the same artist or album, as some releases fade out sooner;
+    /// or roughly with the same artist, as the lengths people type in are often wrong. The closest group wins.
     /// Hindi, Urdu and the like are often listed twice, and the version in English letters comes first.
     static func pick(_ all: [Answer], for t: Track, duration: Double) -> (lyrics: Lyrics, sure: Bool)? {
         let title = letters(plain(t.title)), kind = version(t.title), artist = letters(t.artist), album = letters(plain(t.album))
         let fits = all.compactMap { a -> (lyrics: Lyrics, order: (Int, Int, Int, Double))? in
-            guard let name = a.trackName, letters(plain(name)) == title, version(name) == kind, let off = a.duration.map({ abs($0 - duration) }), off <= 12, let l = a.syncedLyrics.flatMap(Lyrics.init(lrc:)) else { return nil }
-            let known = letters(a.artistName ?? "").contains(artist) || !album.isEmpty && letters(plain(a.albumName ?? "")) == album
-            guard off <= 2.5 || known && l.lines.last!.time < duration else { return nil }
-            return (l, (off <= 2.5 ? 0 : 1, l.isInSouthAsianScript ? 1 : 0, known ? 0 : 1, off))
+            guard let name = a.trackName, letters(plain(name)) == title, version(name) == kind, let off = a.duration.map({ abs($0 - duration) }), off <= 45, let l = a.syncedLyrics.flatMap(Lyrics.init(lrc:)) else { return nil }
+            let singer = !artist.isEmpty && letters(a.artistName ?? "").contains(artist), known = singer || !album.isEmpty && letters(plain(a.albumName ?? "")) == album
+            let group = off <= 2.5 ? 0 : off <= 12 && known ? 1 : singer ? 2 : 3
+            guard group == 0 || group < 3 && l.lines.last!.time < duration else { return nil }
+            return (l, (group, l.isInSouthAsianScript ? 1 : 0, known ? 0 : 1, off))
         }
         return fits.min { $0.order < $1.order }.map { ($0.lyrics, $0.order.0 == 0 && $0.order.1 == 0) }
     }
