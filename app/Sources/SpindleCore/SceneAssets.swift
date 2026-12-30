@@ -23,6 +23,7 @@ public struct SceneAssets: @unchecked Sendable {
         let quads: [String: [[Double]]], rects: [String: [Int]]
         let labelMeanBlack, labelMeanLight: [Float]
         let lookMinStop, lookMaxStop: Float
+        let lyrics: LyricsPage?
     }
     public enum Failure: Error { case unreadable(String) }
     let meta: Meta
@@ -44,6 +45,8 @@ public struct SceneAssets: @unchecked Sendable {
     public func quad(_ name: String) -> [SIMD2<Double>] { meta.quads[name]!.map { SIMD2($0[0], $0[1]) } }
     /// Some scenes have no leaning cover or no pile of old sleeves.
     public func has(_ s: Slot) -> Bool { meta.rects[s.rawValue] != nil && meta.quads[s.rawValue] != nil }
+    /// Where the words of a song go, if this scene has a place for them.
+    public var lyrics: LyricsPage? { meta.rects["lyrics"] != nil && meta.quads["lyrics"] != nil ? meta.lyrics : nil }
     /// In pixels, origin bottom left.
     public func rect(_ name: String) -> CGRect { let r = meta.rects[name]!; return CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) }
     public func image(_ name: String) throws -> CGImage {

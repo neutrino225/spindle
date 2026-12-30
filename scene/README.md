@@ -38,6 +38,12 @@ SCENE=city blender -b -P scene/export.py -- 2560 1664 128
 SCENE=city blender -b -P scene/check_export.py -- 2560 1664 128
 ```
 
+Then add the place for lyrics, the misted window or the patch of light. Run it again after every export, because `export.py` writes a fresh `scene.json`:
+
+```bash
+SCENE=city blender -b -P scene/lyrics.py -- 2560 1664 64
+```
+
 Do the same with `1920 1080`, then run `./app/build.sh`. The check is strict: Night City and Golden Hour go slightly over its limits because of their soft camera glow, but look right by eye.
 
 To update the website's pictures, run `./site/pictures.sh city`.

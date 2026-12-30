@@ -6,6 +6,8 @@ public struct PowerPolicy: Equatable, Sendable {
     public init(isPlaying: Bool = false, isVisible: Bool = true, displayAwake: Bool = true, lowPower: Bool = false, reduceMotion: Bool = false) {
         self.isPlaying = isPlaying; self.isVisible = isVisible; self.displayAwake = displayAwake; self.lowPower = lowPower; self.reduceMotion = reduceMotion
     }
+    /// A soft change from one line of a song to the next, rather than a plain swap.
+    public var mayFade: Bool { pluggedIn && !lowPower && !reduceMotion }
     public var mayMove: Bool { isPlaying && isVisible && displayAwake && !lowPower && !reduceMotion && (pluggedIn || spinOnBattery || !resting) }
 }
 

@@ -9,15 +9,17 @@ import SpindleCore
     func applicationDidFinishLaunching(_: Notification) {
         let support = URL.applicationSupportDirectory.appendingPathComponent("Spindle")
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        desktop = Desktop(scenes: Bundle.main.resourceURL!.appendingPathComponent("Scenes"), support: support, source: PlayerArtwork(link: watcher.link))
+        desktop = Desktop(scenes: Bundle.main.resourceURL!.appendingPathComponent("Scenes"), support: support, source: PlayerArtwork(link: watcher.link), lyrics: follower())
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = Self.symbol
         let m = NSMenu(); m.delegate = self; item.menu = m
         desktop.show()
         watcher.onChange = { [weak self] in self?.desktop.music($0) }
+        watcher.onWord = { [weak self] in self?.desktop.lyrics.follow($0, at: $1) }
         watcher.onGranted = { [weak self] in self?.desktop.retryCover() }
         watcher.start()
     }
+    private func follower() -> LyricsFollower { let link = watcher.link; return LyricsFollower(source: LyricsLibrary()) { await link.point($0) } }
     /// The logo in one colour: a record and its arm.
     private static var symbol: NSImage {
         let i = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
@@ -44,6 +46,11 @@ import SpindleCore
         }
         m.addItem(.separator())
         add("Keep Spinning on Battery", #selector(spinning), on: desktop.spinOnBattery)
+        if desktop.hasLyrics {
+            add("Show Lyrics", #selector(lyrics), on: desktop.showLyrics); let i = m.items.last!
+            i.toolTip = "Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length."
+            if #available(macOS 14.4, *) { i.subtitle = "Looks up each song on lrclib.net" }
+        }
         add("Open at Login", #selector(login), on: SMAppService.mainApp.status == .enabled)
         for p in watcher.denied.sorted(by: { $0.rawValue < $1.rawValue }) { add("Allow Access to \(p.name)…", #selector(privacy)) }
         m.addItem(.separator()); add(desktop.isShown ? "Hide Spindle" : "Show Spindle", #selector(toggle), key: "h"); add("Quit Spindle", #selector(quit), key: "q")
@@ -51,6 +58,7 @@ import SpindleCore
     @objc private func toggle() { desktop.isShown ? desktop.hide() : desktop.show() }
     @objc private func scene(_ i: NSMenuItem) { desktop.choose(desktop.scenes[i.tag]) }
     @objc private func spinning() { desktop.spinOnBattery.toggle() }
+    @objc private func lyrics() { desktop.showLyrics.toggle() }
     @objc private func login() {
         do { SMAppService.mainApp.status == .enabled ? try SMAppService.mainApp.unregister() : try SMAppService.mainApp.register() }
         catch { NSApp.activate(); NSAlert(error: error).runModal() }

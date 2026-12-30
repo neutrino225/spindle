@@ -26,6 +26,10 @@ Press play and the needle drops. Your album leans beside the player and becomes 
 
 Night City is the one at the top. Switch any time from Spindle's icon in the menu bar.
 
+## Lyrics
+
+Turn on **Show Lyrics** in the menu and the words appear in the room, line by line: written on a misted window in Night City, and as light on the desk or wall in Golden Hour and Lamplight. They move aside for your widgets. Songs without timed lyrics show none.
+
 ## Install
 
 You need an Apple silicon Mac with macOS 14 or later.
@@ -50,7 +54,7 @@ While a record spins, macOS does some extra drawing of its own: roughly 6% of on
 ## Good to know
 
 - **Screens:** it uses one display, your external monitor if there is one and your Mac's own if not.
-- **Privacy:** no account and no tracking. It reads only what's playing, and goes online only to fetch covers.
+- **Privacy:** no account and no tracking. It reads only what's playing, and goes online only to fetch covers. Lyrics are off until you turn them on; then each song's title, artist, album and length are sent to [lrclib.net](https://lrclib.net/), a free library, to find its words.
 - **Reduce Motion:** the record stays still and the cover still changes.
 - **Apple Music:** it's supported but less tested than Spotify. Songs streamed from outside your library may show a plain paper sleeve. [Tell us](https://github.com/neutrino225/spindle/issues/new/choose) how it goes.
 

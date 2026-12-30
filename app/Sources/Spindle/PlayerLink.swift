@@ -57,6 +57,16 @@ final class PlayerLink: Sendable {
         }
     }
 
+    /// Where the player is in this song. Nil if it has moved on to another.
+    func point(_ s: PlayerState) async -> PlayPoint? {
+        guard let t = s.track, let p = try? await ask(s.player, { p -> PlayPoint? in
+            guard try p.text("pTrk", "pnam") == t.title, let at = try p.get("pPos")?.doubleValue else { return nil }
+            let time = CACurrentMediaTime(), long = try p.get("pTrk", "pDur")?.doubleValue
+            return PlayPoint(position: at, time: time, duration: long.map { s.player == .spotify ? $0 / 1000 : $0 })    // Spotify counts in thousandths
+        }) else { return nil }
+        return p
+    }
+
     /// What the player is doing now, used once at launch.
     func state(_ p: Player) async throws -> PlayerState {
         try await ask(p) { s in

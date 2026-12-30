@@ -4,7 +4,7 @@ import Metal
 import QuartzCore
 @testable import SpindleCore
 
-/// Draws a real scene to PNG files. SNAPSHOT_COVER and SNAPSHOT_PILE choose the art.
+/// Draws a real scene to PNG files. SNAPSHOT_COVER and SNAPSHOT_PILE choose the art, SNAPSHOT_LYRICS the words.
 /// SNAPSHOT_SCENE=gold/2560x1664 SNAPSHOT_OUT=/tmp/x swift test --filter SnapshotTests
 @MainActor final class SnapshotTests: XCTestCase {
     func testSnapshot() throws {
@@ -21,6 +21,7 @@ import QuartzCore
         print("COMPOSITE ms", Int(Date().timeIntervalSince(t0) * 1000)); XCTAssertLessThan(Date().timeIntervalSince(t0), 0.3)
         let w = Int(a.size.width), h = Int(a.size.height); v.frame = CGRect(origin: .zero, size: a.size); v.layoutSubtreeIfNeeded(); v.layout()
         v.show(now: now, label: label, pile: pile, display: display, animated: false)
+        if let l = env["SNAPSHOT_LYRICS"] { let t1 = Date(); if env["SNAPSHOT_WIDGETS"] != nil { v.inTheWay = [CGRect(x: 14 / 2560.0 * a.size.width, y: a.size.height - 1012 / 2560.0 * a.size.width, width: 627 / 2560.0 * a.size.width, height: 940 / 2560.0 * a.size.width)] }; v.lyrics(l, animated: false); print("LYRICS ms", Int(Date().timeIntervalSince(t1) * 1000)) }
         let dev = MTLCreateSystemDefaultDevice()!, d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false); d.usage = [.renderTarget, .shaderRead]; d.storageMode = .shared
         let tex = dev.makeTexture(descriptor: d)!, r = CARenderer(mtlTexture: tex, options: [kCARendererColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
         let layer = v.layer!; v.layer = nil; r.layer = layer; r.bounds = layer.bounds; let t = CACurrentMediaTime()

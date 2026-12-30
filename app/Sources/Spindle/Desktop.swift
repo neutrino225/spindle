@@ -16,11 +16,18 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     private var policy = PowerPolicy(), asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
     private var locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     private(set) var isShown = false
+    private var looked = -Double.infinity
     private static let spinTime = Duration.seconds(10)
     private var cue = SpinCue(), rest: Task<Void, Never>?
     var spinOnBattery: Bool { didSet { UserDefaults.standard.set(spinOnBattery, forKey: "spinOnBattery"); policy.spinOnBattery = spinOnBattery; refresh(animated: true) } }
 
-    init(scenes: URL, support: URL, source: ArtworkSource) {
+    let lyrics: LyricsFollower
+    /// Off until the user asks for it, because it tells a website which songs are played.
+    var showLyrics: Bool { didSet { UserDefaults.standard.set(showLyrics, forKey: "showLyrics"); if !showLyrics { lyrics.clear() }; refresh(animated: true) } }
+    var hasLyrics: Bool { screens.isEmpty || screens.values.contains { $0.view.hasLyrics } }
+
+    init(scenes: URL, support: URL, source: ArtworkSource, lyrics: LyricsFollower) {
+        self.lyrics = lyrics; showLyrics = UserDefaults.standard.bool(forKey: "showLyrics")
         spinOnBattery = UserDefaults.standard.bool(forKey: "spinOnBattery"); policy.spinOnBattery = spinOnBattery
         self.scenes = SceneChoice.available(in: scenes); scene = SceneChoice.pick(UserDefaults.standard.string(forKey: "scene"), from: self.scenes)
         pileFile = support.appendingPathComponent("pile.png")
@@ -30,6 +37,11 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             guard let self else { return }
             if parts.contains(.pile) { savePile() }
             for s in screens.values { s.redraw.request(parts, animated: true) }
+        }
+        lyrics.onChange = { [weak self] words in
+            guard let self else { return }
+            if words != nil { lookForWidgets() }
+            for s in screens.values { s.view.lyrics(words, animated: policy.mayFade && s.window.occlusionState.contains(.visible)) }
         }
         readSettings()
         // Fires only when the Mac switches between mains and battery, not as the battery level changes.
@@ -56,7 +68,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         policy.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled; policy.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     func show() { isShown = true; rebuild() }
-    func hide() { isShown = false; for s in screens.values { s.window.close() }; screens = [:]; retire() }
+    func hide() { isShown = false; for s in screens.values { s.window.close() }; screens = [:]; retire(); refresh(animated: false) }
 
     /// Opens the new scene behind the scenes and takes the old one away once it is ready, so the wallpaper never flashes through.
     func choose(_ s: SceneChoice) {
@@ -90,6 +102,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         for (id, s) in found { if let old = screens[id], old.pixels != s.pixels { old.window.close(); screens[id] = nil } }
         let use = chooseDisplay(found.map { Display(id: $0, isBuiltIn: CGDisplayIsBuiltin($0) != 0, isMain: CGDisplayIsMain($0) != 0, pixels: Int($1.pixels.width * $1.pixels.height)) })
         found = found.filter { $0.key == use }
+        looked = -.infinity
         let plan = windowPlan(existing: Set(screens.keys), connected: Set(found.keys))
         for id in plan.remove { screens[id]?.window.close(); screens[id] = nil }
         for id in plan.add {
@@ -108,6 +121,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         w.ignoresMouseEvents = true; w.isReleasedWhenClosed = false; w.isOpaque = true; w.backgroundColor = .black
         w.hasShadow = false; w.canHide = false; w.animationBehavior = .none; w.isExcludedFromWindowsMenu = true
         w.contentView = view; w.setFrame(s.frame, display: false)
+        view.lyrics(lyrics.words, animated: false)
         let c = Compositor(assets: assets)
         return Screen(window: w, view: view, pixels: s.pixels, redraw: Redrawer { [weak self, weak view, weak w] parts, animated in
             guard let self, let p = await compose(c, parts), let view, let w, screens.values.contains(where: { $0.view === view }) else { return }
@@ -135,10 +149,26 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
 
     private func refresh(animated: Bool) {
         policy.displayAwake = !asleep && !locked
+        lyrics.isShowing = showLyrics && policy.displayAwake && screens.values.contains { $0.view.hasLyrics && $0.window.occlusionState.contains(.visible) }
         for (id, s) in screens {
             var p = policy; p.isVisible = s.window.occlusionState.contains(.visible)
             log.notice("display \(id) visible \(p.isVisible) playing \(p.isPlaying) moving \(p.mayMove) plugged in \(p.pluggedIn)")
             s.view.update(playing: p.isPlaying, moving: p.mayMove, animated: animated && p.isVisible && p.displayAwake && !p.reduceMotion)
+        }
+    }
+    /// macOS tells any app where windows are, though not what is in them. Widgets lie just above the desktop icons.
+    private func lookForWidgets() {
+        guard CACurrentMediaTime() - looked > 30 else { return }
+        looked = CACurrentMediaTime()
+        let icons = Int(CGWindowLevelForKey(.desktopIconWindow)), all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        let found = all.compactMap { w -> CGRect? in
+            guard let level = w[kCGWindowLayer] as? Int, level > icons, level < 0, let b = w[kCGWindowBounds] as? NSDictionary else { return nil }
+            return CGRect(dictionaryRepresentation: b)
+        }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0       // window positions count down from the top of the first display
+        for s in screens.values {
+            let f = s.window.frame
+            s.view.inTheWay = found.filter { $0.width < f.width * 0.9 }.map { CGRect(x: $0.minX - f.minX, y: top - $0.maxY - f.minY, width: $0.width, height: $0.height) }.filter { $0.intersects(CGRect(origin: .zero, size: f.size)) }
         }
     }
     private func savePile() {

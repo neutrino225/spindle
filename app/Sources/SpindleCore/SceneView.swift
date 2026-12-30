@@ -1,10 +1,13 @@
 import AppKit
 import QuartzCore
+import simd
 
 /// The picture on one display. Everything is a still except the label,
 /// which macOS turns by itself; this class does no work between changes.
 @MainActor public final class SceneView: NSView {
     let scene = CALayer(), now = CALayer(), pile = CALayer(), display = CALayer(), arm = CALayer(), labelPlane = CALayer(), label = CALayer(), fixed = CALayer()
+    /// The misted glass, if the room has any; the spot lit or wiped all over; and the words that decide how much of it shows.
+    let mist = CALayer(), lit = CALayer(), words = CALayer()
     private let assets: SceneAssets
     private var playing = false, armPath = [0], armStart = 0.0
     private(set) var spin = Spin.still
@@ -22,7 +25,14 @@ import QuartzCore
         labelPlane.anchorPoint = .zero; labelPlane.bounds = CGRect(x: 0, y: 0, width: 256, height: 256)
         labelPlane.transform = CATransform3DConcat(CATransform3DMakeScale(1 / 256, 1 / 256, 1), CATransform3D(Homography(quad: assets.quad("label"))))
         label.frame = labelPlane.bounds; labelPlane.addSublayer(label)
-        for l in covers.map(\.0) + [arm, labelPlane, fixed] { scene.addSublayer(l) }
+        for l in covers.map(\.0) + [mist, lit, arm, labelPlane, fixed] { scene.addSublayer(l) }
+        if let p = assets.lyrics {
+            let r = assets.rect("lyrics"), page = CGRect(x: 0, y: 0, width: p.page[0], height: p.page[1]), shape = CALayer()
+            for l in [mist, lit] { l.frame = r; l.opacity = 0 }
+            shape.frame = lit.bounds; shape.addSublayer(words); lit.mask = shape
+            words.anchorPoint = .zero; words.bounds = page
+            words.transform = CATransform3DConcat(CATransform3DMakeScale(1 / page.width, 1 / page.height, 1), CATransform3D(Homography(quad: assets.quad("lyrics").map { $0 - SIMD2(r.minX, r.minY) })))
+        }
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -36,6 +46,29 @@ import QuartzCore
     /// Leaves whatever is nil as it was.
     public func show(now n: CGImage? = nil, label l: CGImage? = nil, pile p: CGImage? = nil, display d: CGImage? = nil, animated: Bool) {
         for (layer, image) in [(now, n), (label, l), (pile, p), (display, d)] { if let image { set(layer, image, fade: animated) } }
+    }
+
+    public var hasLyrics: Bool { assets.lyrics != nil }
+    /// Shows one line of a song. Empty leaves the place ready but bare, and nil puts it away. The scene is not lit again: only the shape of the letters changes.
+    public func lyrics(_ text: String?, animated: Bool) {
+        guard let p = assets.lyrics else { return }
+        let line = text.flatMap { $0.isEmpty ? nil : LyricsArt.draw($0, on: p, in: room(p), scale: min(1, assets.rect("lyrics").width / p.page[0])) }
+        if text != nil, lit.contents == nil { lit.contents = try? assets.image("lyrics_on.png"); if p.ink == .finger { mist.contents = try? assets.image("lyrics_fog.png") } }
+        if let line { set(words, line, fade: animated && lit.opacity > 0, over: 0.35) }
+        fade(lit, to: line == nil ? 0 : 1, over: animated ? 0.35 : 0)
+        fade(mist, to: text == nil ? 0 : 1, over: animated ? 1.2 : 0) { [weak self] in if let self, mist.opacity == 0, lit.opacity == 0 { mist.contents = nil; lit.contents = nil; words.contents = nil } }
+    }
+
+    /// Widgets and the like that lie over the desktop, in this view. The words keep clear of them.
+    public var inTheWay: [CGRect] = []
+    private func room(_ p: LyricsPage) -> CGRect {
+        let place = assets.rect("lyrics"), flat = Homography(quad: assets.quad("lyrics")).m.inverse
+        return p.room(avoiding: inTheWay.compactMap { thing in
+            let r = scene.convert(thing, from: layer).intersection(place); guard !r.isEmpty else { return nil }
+            let c = [(r.minX, r.minY), (r.maxX, r.minY), (r.maxX, r.maxY), (r.minX, r.maxY)].map { flat * SIMD3($0.0, $0.1, 1) }
+            let x = c.map { $0.x / $0.z * p.page[0] }, y = c.map { $0.y / $0.z * p.page[1] / p.stretch }
+            return CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!)
+        })
     }
 
     /// `moving` turns the record; `playing` puts the arm on it. They differ in Low Power Mode, for example.
@@ -92,11 +125,16 @@ import QuartzCore
     }
     private func cap(_ a: CAAnimation) { a.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30) }
 
-    private func set(_ l: CALayer, _ i: CGImage, fade: Bool) {
+    private func set(_ l: CALayer, _ i: CGImage, fade: Bool, over: Double = 0.6) {
         if fade, let old = l.contents {
-            let a = CABasicAnimation(keyPath: "contents"); a.fromValue = old; a.toValue = i; a.duration = 0.6; l.add(a, forKey: "fade")
+            let a = CABasicAnimation(keyPath: "contents"); a.fromValue = old; a.toValue = i; a.duration = over; l.add(a, forKey: "fade")
         }
         still { l.contents = i }
+    }
+    private func fade(_ l: CALayer, to v: Float, over: Double, then: (@MainActor () -> Void)? = nil) {
+        CATransaction.begin(); CATransaction.setDisableActions(true); if let then { CATransaction.setCompletionBlock { MainActor.assumeIsolated(then) } }
+        if v != l.opacity, over > 0 { let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = l.opacity; a.toValue = v; a.duration = over; l.add(a, forKey: "opacity") }
+        l.opacity = v; CATransaction.commit()
     }
     private func still(_ body: () -> Void) { CATransaction.begin(); CATransaction.setDisableActions(true); body(); CATransaction.commit() }
 }

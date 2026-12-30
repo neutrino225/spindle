@@ -4,6 +4,8 @@ import SpindleCore
 /// Hears about changes from the players themselves; never polls.
 @MainActor final class PlayerWatcher {
     var onChange: ((PlayerState?) -> Void)?
+    /// Everything the current player says, even when nothing above has changed: the song may have been moved or started again.
+    var onWord: ((PlayerState, PlayPoint?) -> Void)?
     /// A refused player has become readable.
     var onGranted: (() -> Void)?
     var denied: Set<Player> { access.denied }
@@ -18,7 +20,8 @@ import SpindleCore
         for (name, p) in [("com.spotify.client.PlaybackStateChanged", Player.spotify), ("com.apple.Music.playerInfo", .music)] {
             tokens.append(center.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] n in
                 let s = p == .spotify ? parseSpotify(n.userInfo ?? [:]) : parseMusic(n.userInfo ?? [:])
-                MainActor.assumeIsolated { self?.heard.insert(p); self?.apply(s) }
+                let at = (n.userInfo?["Playback Position"] as? NSNumber).map { PlayPoint(position: $0.doubleValue, time: CACurrentMediaTime()) }     // only Spotify says
+                MainActor.assumeIsolated { self?.heard.insert(p); self?.apply(s, at: at) }
             })
         }
         tokens.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
@@ -34,5 +37,10 @@ import SpindleCore
     }
     /// Checks refused players again, in case permission was granted in System Settings.
     func recheck() { for p in denied where p.isRunning { ask(p) } }
-    private func apply(_ s: PlayerState) { let old = playing.current; playing.apply(s); if playing.current != old { onChange?(playing.current) } }
+    private func apply(_ s: PlayerState, at p: PlayPoint? = nil) {
+        let old = playing.current; playing.apply(s)
+        guard let now = playing.current else { return }
+        if now != old { onChange?(now) }
+        if now != old || now.player == s.player { onWord?(now, now.player == s.player ? p : nil) }
+    }
 }
