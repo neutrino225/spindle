@@ -1,0 +1,98 @@
+#include "desktop.h"
+#include "menu.h"
+#include "pictures.h"
+#include <objbase.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <wtsapi32.h>
+
+namespace spindle {
+static const wchar_t* runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static const wchar_t* approvedKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+
+static std::wstring exePath() { std::wstring p(32768, 0); p.resize(GetModuleFileNameW(nullptr, p.data(), DWORD(p.size()))); return p; }
+static bool opensAtLogin() {
+    if (RegGetValueW(HKEY_CURRENT_USER, runKey, L"Spindle", RRF_RT_REG_SZ, nullptr, nullptr, nullptr)) return false;
+    BYTE b[12] = {}; DWORD n = sizeof b; return RegGetValueW(HKEY_CURRENT_USER, approvedKey, L"Spindle", RRF_RT_REG_BINARY, nullptr, b, &n) || !(b[0] & 1);     // turned off in Task Manager
+}
+static void setOpensAtLogin(bool on) {
+    std::wstring v = L"\"" + exePath() + L"\"";
+    if (on) { RegDeleteKeyValueW(HKEY_CURRENT_USER, approvedKey, L"Spindle"); RegSetKeyValueW(HKEY_CURRENT_USER, runKey, L"Spindle", REG_SZ, v.c_str(), DWORD((v.size() + 1) * 2)); }
+    else RegDeleteKeyValueW(HKEY_CURRENT_USER, runKey, L"Spindle");
+}
+
+class App {
+public:
+    static App* self;
+    int run() {
+        UINT showAgain = RegisterWindowMessageW(L"SpindleShow"); SetLastError(0); CreateMutexW(nullptr, FALSE, L"Local\\SpindleIsOpen");
+        if (GetLastError() == ERROR_ALREADY_EXISTS) { PostMessageW(HWND_BROADCAST, showAgain, 0, 0); return 0; }       // opened twice: the first one comes back if it was hidden
+        self = this; CoInitializeEx(nullptr, COINIT_MULTITHREADED); again = showAgain; taskbar = RegisterWindowMessageW(L"TaskbarCreated");
+        WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = L"Spindle"; RegisterClassW(&c);
+        mainWindow = CreateWindowExW(WS_EX_TOOLWINDOW, L"Spindle", L"Spindle", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, c.hInstance, nullptr); if (!mainWindow) return 1;     // never shown
+
+        std::string here = narrow(exePath().c_str()); here = here.substr(0, here.find_last_of("\\/"));
+        PWSTR local = nullptr; std::string support = here; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) support = narrow(local) + "\\Spindle";
+        CoTaskMemFree(local); CreateDirectoryW(wide(support).c_str(), nullptr);
+        desktop = std::make_unique<Desktop>(here + "/Scenes", support, [this](const PlayerState& s, CoverKeeper::Done d) { media.artwork(s, std::move(d)); });
+        menu.onPick = [this](Item i, int n) { picked(i, n); }; media.onState = [this](const PlayerState& s) { playing.apply(s); desktop->music(*playing.current); desktop->retryCover(); };
+        icon(NIM_ADD); desktop->show(); media.start();
+
+        MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { if (runPosted(m)) continue; TranslateMessage(&m); DispatchMessageW(&m); }
+        icon(NIM_DELETE); menu.close(); desktop->hide(); ExitProcess(0);
+    }
+private:
+    std::unique_ptr<Desktop> desktop; Media media; NowPlaying playing; Menu menu; UINT taskbar = 0, again = 0; HICON image = nullptr;
+
+    void icon(DWORD what) {
+        NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = mainWindow; n.uID = 1;
+        if (what != NIM_DELETE) {
+            HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr); int size = GetSystemMetricsForDpi(SM_CXSMICON, bar ? GetDpiForWindow(bar) : GetDpiForSystem()); Image i = trayIcon(size, !taskbarIsLight());
+            for (size_t k = 0; k < i.px.size(); k += 4) if (i.px[k + 3]) for (int q = 0; q < 3; q++) i.px[k + q] = uint8_t(i.px[k + q] * 255 / i.px[k + 3]);       // icons are not multiplied by alpha
+            HBITMAP c = CreateBitmap(size, size, 1, 32, i.px.data()), mask = CreateBitmap(size, size, 1, 1, nullptr); ICONINFO f{TRUE, 0, 0, mask, c}; HICON old = std::exchange(image, CreateIconIndirect(&f)); DeleteObject(c); DeleteObject(mask);
+            n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP; n.hIcon = image; n.uCallbackMessage = WM_TRAY; lstrcpynW(n.szTip, L"Spindle", 128);
+            if (!Shell_NotifyIconW(what, &n) && what == NIM_MODIFY) { what = NIM_ADD; Shell_NotifyIconW(NIM_ADD, &n); }
+            if (what == NIM_ADD) { n.uVersion = NOTIFYICON_VERSION_4; Shell_NotifyIconW(NIM_SETVERSION, &n); }
+            if (old) DestroyIcon(old);
+        } else Shell_NotifyIconW(what, &n);
+    }
+    void openMenu() {
+        if (menu.isOpen()) { menu.close(); return; }
+        if (menu.justClosed()) return;
+        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown();
+        for (size_t i = 0; i < s.rooms.size(); i++) { s.pictures.push_back(readPicture(s.rooms[i].folder + "/room.jpg", 480)); if (s.rooms[i].id == desktop->room) s.room = int(i); }
+        NOTIFYICONIDENTIFIER id{}; id.cbSize = sizeof id; id.hWnd = mainWindow; id.uID = 1; RECT r;
+        if (FAILED(Shell_NotifyIconGetRect(&id, &r))) { POINT p; GetCursorPos(&p); r = {p.x, p.y, p.x + 1, p.y + 1}; }
+        menu.open(std::move(s), r);
+    }
+    void picked(Item i, int n) {
+        switch (i) {
+        case Item::room: desktop->choose(desktop->rooms[size_t(n)]); break;
+        case Item::battery: desktop->setSpinOnBattery(!desktop->spinOnBattery()); break;
+        case Item::login: setOpensAtLogin(!opensAtLogin()); break;
+        case Item::visible: desktop->shown() ? desktop->hide() : desktop->show(); break;
+        case Item::quit: PostQuitMessage(0); break;
+        default: break;
+        }
+    }
+    static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+        if (m == WM_RUN || m == WM_TIMER) { MSG g{h, m, w, l, 0, {}}; runPosted(g); return 0; }      // from someone else's message loop
+        App* a = self; if (!a || !a->desktop) return DefWindowProcW(h, m, w, l);
+        if (m == a->taskbar) { a->icon(NIM_ADD); a->desktop->explorerRestarted(); return 0; }
+        if (m == a->again) { if (!a->desktop->shown()) a->desktop->show(); return 0; }
+        switch (m) {
+        case WM_TRAY: if (LOWORD(l) == NIN_SELECT || LOWORD(l) == NIN_KEYSELECT || LOWORD(l) == WM_CONTEXTMENU) a->openMenu(); return 0;
+        case WM_SETTINGCHANGE: if (l && !lstrcmpW(reinterpret_cast<LPCWSTR>(l), L"ImmersiveColorSet")) a->icon(NIM_MODIFY); a->desktop->heard(m, w, l); return 0;
+        case WM_DISPLAYCHANGE: a->icon(NIM_MODIFY); a->desktop->heard(m, w, l); return 0;
+        case WM_POWERBROADCAST: case WM_WTSSESSION_CHANGE: a->desktop->heard(m, w, l); return TRUE;
+        case WM_QUERYENDSESSION: return TRUE;
+        case WM_ENDSESSION: if (w) a->icon(NIM_DELETE); return 0;
+        case WM_CLOSE: PostQuitMessage(0); return 0;
+        }
+        return DefWindowProcW(h, m, w, l);
+    }
+};
+App* App::self = nullptr;
+}
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) { spindle::noteCrashes(); static spindle::App a; return a.run(); }

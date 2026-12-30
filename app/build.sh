@@ -13,7 +13,5 @@ sed -i '' "s/VERSION/$V/g" $B/Contents/Info.plist
 strip -Sx $B/Contents/MacOS/Spindle     # leaves out the paths of the Mac it was built on
 codesign --force --sign - $B; codesign --verify --strict $B; echo "Built $PWD/$B"
 if [[ $1 == dmg ]]; then
-  D=$(mktemp -d); cp -R $B $D/; ln -s /Applications $D/Applications; rm -f build/Spindle.dmg
-  for i in 1 2 3; do hdiutil create -quiet -volname Spindle -srcfolder $D -format ULMO -ov build/Spindle.dmg && break; sleep 5; done
-  rm -r $D; hdiutil verify -quiet build/Spindle.dmg; echo "Built $PWD/build/Spindle.dmg"
+  rm -f build/Spindle.dmg; /usr/bin/python3 -I installer/image.py $B installer/window.png build/Spindle.dmg; echo "Built $PWD/build/Spindle.dmg"
 fi
