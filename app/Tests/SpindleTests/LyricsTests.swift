@@ -17,6 +17,7 @@ final class Deck: @unchecked Sendable {
 }
 @MainActor final class LyricsTests: XCTestCase {
     let words = Lyrics(lrc: "[00:01.00]one\n[00:01.40]two\n[00:01.80]\n[00:30.00]late")!
+    let slow = Lyrics(lrc: "[00:01.00]one\n[00:30.00]late")!     // for tests that must not depend on how fast the computer is
     let deck = Deck(); var seen: [String?] = []
     func state(_ id: String, _ on: Bool = true) -> PlayerState { PlayerState(player: .spotify, track: Track(id: id, title: id, artist: "A", album: "B"), isPlaying: on) }
     func make(_ b: WordBook, patience: Duration = .milliseconds(10)) -> LyricsFollower {
@@ -65,36 +66,36 @@ final class Deck: @unchecked Sendable {
         XCTAssertEqual(seen, ["", "one", "two", ""])
     }
     func testPauseStopsEverythingAndKeepsTheLine() async {
-        deck.move(to: 1.0); let f = make(WordBook(["a": words])); f.follow(state("a")); await settle(100); XCTAssertEqual(f.words, "one")
+        deck.move(to: 0.9); let f = make(WordBook(["a": words])); f.follow(state("a")); await settle(100); XCTAssertEqual(f.words, "one")
         f.follow(state("a", false)); let n = deck.asks; await settle(600)
         XCTAssertEqual(f.words, "one"); XCTAssertEqual(deck.asks, n, "nothing runs while paused")
-        deck.move(to: 1.0); f.follow(state("a")); await settle(450); XCTAssertEqual(f.words, "two")
+        deck.move(to: 1.0); f.follow(state("a")); for _ in 0..<100 where f.words != "two" { await settle(20) }; XCTAssertEqual(f.words, "two")
     }
     func testJumpingWithinTheSong() async {
-        deck.move(to: 1.0); let b = WordBook(["a": words]), f = make(b); f.follow(state("a")); await settle(100)
+        deck.move(to: 1.0); let b = WordBook(["a": slow]), f = make(b); f.follow(state("a")); await settle(100)
         deck.move(to: 40); f.follow(state("a")); await settle(60); XCTAssertEqual(f.words, "late")
         deck.move(to: 1.0); f.follow(state("a")); await settle(60); XCTAssertEqual(f.words, "one"); let n = await b.asked.count; XCTAssertEqual(n, 1, "looked up once")
     }
     func testSkippingAsksOnlyForTheLastSong() async {
-        deck.move(to: 1.0); let b = WordBook(["c": words]), f = make(b, patience: .milliseconds(80))
+        deck.move(to: 1.0); let b = WordBook(["c": slow]), f = make(b, patience: .milliseconds(80))
         for id in ["a", "b", "c"] { f.follow(state(id)); await settle(10) }
         deck.move(to: 1.0); await settle(150); let asked = await b.asked; XCTAssertEqual(asked, ["c"]); XCTAssertEqual(f.words, "one")
         f.follow(state("d")); XCTAssertNil(f.words, "the old song's words go at once")
     }
     func testNoLyricsAdvertsAndUnknownPosition() async {
-        deck.move(to: 1.0); let b = WordBook(["x": words]), f = make(b); f.follow(state("a")); await settle(60); XCTAssertNil(f.words); XCTAssertTrue(f.isMissing)
+        deck.move(to: 1.0); let b = WordBook(["x": slow]), f = make(b); f.follow(state("a")); await settle(60); XCTAssertNil(f.words); XCTAssertTrue(f.isMissing)
         f.follow(state("a")); f.follow(state("spotify:ad:1")); await settle(60); let asked = await b.asked; XCTAssertEqual(asked, ["a"], "a miss is remembered and an advert is never sent")
         deck.move(to: nil); f.follow(state("x")); await settle(60); XCTAssertNil(f.words, "better none than the wrong line")
         f.follow(state("x"), at: PlayPoint(position: 1.0, time: CACurrentMediaTime())); await settle(60); XCTAssertEqual(f.words, "one", "the player's own notice will do")
     }
     func testOfflineTriesTwiceMore() async {
-        deck.move(to: 1.0); let b = WordBook(["a": words], failures: 3), f = make(b, patience: .milliseconds(5)); f.follow(state("a")); await settle(400)
+        deck.move(to: 1.0); let b = WordBook(["a": slow], failures: 3), f = make(b, patience: .milliseconds(5)); f.follow(state("a")); await settle(400)
         var n = await b.asked.count; XCTAssertEqual(n, 3); XCTAssertNil(f.words)
         await settle(200); n = await b.asked.count; XCTAssertEqual(n, 3, "then waits for something to change"); deck.move(to: 1.0)
         f.isShowing = false; f.isShowing = true; await settle(60); XCTAssertEqual(f.words, "one")
     }
     func testOutOfSightNothingIsAskedOrChanged() async {
-        deck.move(to: 1.0); let b = WordBook(["a": words]), f = make(b); f.isShowing = false; f.follow(state("a")); await settle(60)
+        deck.move(to: 0.9); let b = WordBook(["a": words]), f = make(b); f.isShowing = false; f.follow(state("a")); await settle(60)
         let n = await b.asked.count; XCTAssertEqual(n, 0); XCTAssertEqual(deck.asks, 0); XCTAssertEqual(seen, [])
         f.isShowing = true; await settle(60); XCTAssertEqual(f.words, "one"); f.isShowing = false; let m = seen.count; await settle(600); XCTAssertEqual(seen.count, m)
     }

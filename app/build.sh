@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Builds build/Spindle.app. Add "dmg" to also make build/Spindle.dmg. VERSION=1.2.3 sets the version.
-set -e; V=${VERSION:-1.0.1}; cd "$(dirname "$0")"; export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+set -e; V=${VERSION:-1.1.0}; cd "$(dirname "$0")"; export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 swift build -c release --product Spindle; B=build/Spindle.app; rm -rf $B; mkdir -p $B/Contents/MacOS $B/Contents/Resources
 cp "$(swift build -c release --show-bin-path)/Spindle" $B/Contents/MacOS/; cp -R Sources/Spindle/Resources $B/Contents/Resources/Scenes; cp Icon.icns $B/Contents/Resources/
 cat > $B/Contents/Info.plist <<'P'

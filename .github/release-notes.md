@@ -1,4 +1,10 @@
-**New in this version: a better menu.** Click the Spindle icon in the menu bar to see what's playing, and pick a room from its picture. The 1, 2 and 3 keys work too.
+**New in this version: lyrics.** Turn on **Show Lyrics** in Spindle's menu and the words appear in the room, line by line, in time with the music. In Night City they're written on the misted window. In Golden Hour and Lamplight they fall as light on the desk or the wall.
+
+- They make room for your desktop widgets.
+- Lyrics are off until you turn them on. Then each song's title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a free library, to find its words. It doesn't have every song.
+- Hindi, Punjabi, Urdu and other South Asian songs are shown in English letters when LRCLIB has them that way.
+
+The download also opens in a nicer window.
 
 **Download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 
