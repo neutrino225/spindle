@@ -9,6 +9,7 @@
 #include "picture.h"
 #include <cstdio>
 #include <set>
+#include <utility>
 #ifdef _WIN32
 #include <objbase.h>
 #endif
