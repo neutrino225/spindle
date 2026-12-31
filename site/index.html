@@ -24,7 +24,7 @@
 <a class="skip" href="#get">Skip to download</a>
 <header class="nav">
   <a class="brand" href="#top"><svg viewBox="0 0 18 18" width="28" height="28" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.4" cy="10.2" r="5.9" stroke-width="1.5"/><circle cx="7.4" cy="10.2" r="1.7" fill="currentColor" stroke="none"/><circle cx="15.4" cy="2.9" r="1.5" fill="currentColor" stroke="none"/><path d="M15.4 3V9.6L12.7 12.6" stroke-width="1.6"/></svg>Spindle</a>
-  <nav aria-label="Page"><a href="#how">How it works</a><a href="#battery">Battery</a><a href="#rooms">Rooms</a><a href="#questions">Questions</a></nav>
+  <nav aria-label="Page"><a href="#rooms">Rooms</a><a href="#notes">Notes</a><a href="#opening">Installing</a></nav>
   <a class="button small" href="#get">Download</a>
 </header>
 
@@ -129,24 +129,58 @@
   </div>
 </section>
 
-<section class="hello wrap" id="opening">
-  <h2>Say hello to your&nbsp;Mac.</h2>
-  <p class="lead">Macs are shy around new apps, and Apple hasn’t checked this one yet. A quick introduction and you’re listening.</p>
-  <ol>
-    <li>
-      <div class="pic drop" aria-hidden="true"><img src="icon.svg" width="128" height="128" alt=""><svg viewBox="0 0 120 96"><path d="M4 18a8 8 0 0 1 8-8h28l10 10h58a8 8 0 0 1 8 8v56a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="var(--rust)"/><path d="M4 34h112v50a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="var(--ember)"/><path d="M60 47 47 76M60 47l13 29M50 67h20" fill="none" stroke="var(--rust)" stroke-width="5" stroke-linecap="round"/></svg></div>
-      <h3>Drop it in Applications</h3><p>Then open it. Your Mac will say it doesn’t know Spindle. Click Done.</p>
-    </li>
-    <li>
-      <div class="pic" aria-hidden="true"><div class="pane"><b>Privacy &amp; Security</b><p>“Spindle” was blocked to protect your Mac.</p><span class="key">Open Anyway</span></div></div>
-      <h3>Vouch for it</h3><p>In System Settings, go to Privacy &amp; Security, scroll down and click Open Anyway.</p>
-    </li>
-    <li>
-      <div class="pic" aria-hidden="true"><div class="pane ask"><img src="icon.svg" width="128" height="128" alt=""><p>“Spindle” wants access to control “Spotify”.</p><span>Don’t Allow</span><span class="key">Allow</span></div></div>
-      <h3>Play something</h3><p>Click Allow when your Mac asks. That’s how Spindle sees the song and its cover.</p>
-    </li>
-  </ol>
-  <p class="lead also">On Windows, click More info, then Run anyway. That’s the whole introduction.</p>
+<section class="install wrap" id="opening">
+  <h2>From download to needle&nbsp;drop.</h2>
+  <div class="sleeve">
+    <fieldset class="sides"><legend>Your computer</legend>
+      <label><input type="radio" name="side" value="mac" checked><b>Side A</b> Mac</label>
+      <label><input type="radio" name="side" value="windows"><b>Side B</b> Windows</label>
+    </fieldset>
+    <ol data-side="mac">
+      <li>
+        <button type="button">Drag Spindle to Applications</button>
+        <p>Open the file you downloaded, then drop Spindle on the folder.</p>
+        <div class="pic drop" aria-hidden="true"><img src="icon.svg" width="128" height="128" alt=""><svg viewBox="0 0 120 96"><path d="M4 18a8 8 0 0 1 8-8h28l10 10h58a8 8 0 0 1 8 8v56a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="var(--rust)"/><path d="M4 34h112v50a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill="var(--ember)"/><path d="M60 47 47 76M60 47l13 29M50 67h20" fill="none" stroke="var(--rust)" stroke-width="5" stroke-linecap="round"/></svg></div>
+      </li>
+      <li>
+        <button type="button">Open it, then click Done</button>
+        <p>Your Mac hasn’t met Spindle, because Apple hasn’t checked it. It’ll stop it this once.</p>
+        <div class="pic" aria-hidden="true"><div class="pane ask"><img src="icon.svg" width="128" height="128" alt=""><b>“Spindle” Not Opened</b><p>Apple could not verify it.</p><span>Move to Trash</span><span class="key">Done</span></div></div>
+      </li>
+      <li>
+        <button type="button">Click Open Anyway</button>
+        <p>It’s in System Settings, under Privacy &amp; Security. Scroll down to find it.</p>
+        <div class="pic" aria-hidden="true"><div class="pane"><b>Privacy &amp; Security</b><p>“Spindle” was blocked to protect your Mac.</p><span class="key">Open Anyway</span></div></div>
+      </li>
+      <li>
+        <button type="button">Play a song, then click Allow</button>
+        <p>That’s how Spindle sees what’s playing. The needle drops, and you’re done.</p>
+        <div class="pic" aria-hidden="true"><div class="pane ask"><img src="icon.svg" width="128" height="128" alt=""><p>“Spindle” wants access to control “Spotify”.</p><span>Don’t Allow</span><span class="key">Allow</span></div></div>
+      </li>
+    </ol>
+    <ol data-side="windows" hidden>
+      <li>
+        <button type="button">Open Spindle-Setup.exe</button>
+        <p>Windows hasn’t met Spindle yet, so it may stop it. If it does, click More info.</p>
+        <div class="pic" aria-hidden="true"><div class="pane"><b>Windows protected your PC</b><p>An unrecognized app was stopped from starting.</p><u>More info</u></div></div>
+      </li>
+      <li>
+        <button type="button">Click Run anyway</button>
+        <p>The button shows up once you’ve clicked More info.</p>
+        <div class="pic" aria-hidden="true"><div class="pane two"><b>Windows protected your PC</b><p>App: Spindle-Setup.exe</p><span class="key">Run anyway</span><span>Don’t run</span></div></div>
+      </li>
+      <li>
+        <button type="button">Click Install</button>
+        <p>It’s only for your account, so nobody has to enter a password.</p>
+        <div class="pic" aria-hidden="true"><img class="shot" src="img/setup.webp" width="720" height="548" loading="lazy" alt=""></div>
+      </li>
+      <li>
+        <button type="button">Play a song</button>
+        <p>There’s nothing to allow. The needle drops, and you’re done.</p>
+        <div class="pic room" aria-hidden="true"><img src="img/rain/room-small.webp" loading="lazy" alt=""></div>
+      </li>
+    </ol>
+  </div>
 </section>
 
 <section class="give" id="donate" hidden>

@@ -7,11 +7,23 @@ const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced
 const view = $('view'), chapters = [...document.querySelectorAll('[data-chapter]')]
 let resting = false, covered = false, tired, scene = 'rain', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
 
+// The install steps are an open record sleeve: side A is Mac, side B is Windows, and one track at a time shows its picture.
+const sleeve = document.querySelector('.sleeve'), turnTo = side => {
+  sleeve.querySelector(`[value=${side}]`).checked = true; for (const ol of sleeve.querySelectorAll('ol')) ol.hidden = ol.dataset.side !== side
+}
+{
+  const cue = li => { for (const x of li.parentElement.children) x.firstElementChild.removeAttribute('aria-current'); li.firstElementChild.setAttribute('aria-current', 'step') }
+  for (const ol of sleeve.querySelectorAll('ol')) cue(ol.firstElementChild)
+  sleeve.onclick = e => { const li = e.target.closest('li'); if (li) cue(li) }
+  sleeve.onchange = e => turnTo(e.target.value)
+}
+
 // The download button is for the visitor's own computer. The menu beside it has both, in case the guess is wrong.
 {
   const pick = $('pick'), main = pick.querySelector('a'), menu = pick.querySelector('details'), close = () => { menu.open = false }
-  const use = a => { main.href = a.href; main.replaceChildren(a.dataset.system === 'mac' ? 'Download for Mac' : 'Download for Windows', a.querySelector('svg').cloneNode(true)) }
+  const use = a => { turnTo(a.dataset.system); main.href = a.href; main.replaceChildren(a.dataset.system === 'mac' ? 'Download for Mac' : 'Download for Windows', a.querySelector('svg').cloneNode(true)) }
   use(pick.querySelector(`[data-system=${/Windows/.test(navigator.userAgent) ? 'windows' : 'mac'}]`))
+  pick.addEventListener('click', e => { if (e.target.closest('a')) setTimeout(() => $('opening').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' }), 600) })     // the file is on its way, so show what's next
   menu.addEventListener('click', e => { const a = e.target.closest('a'); if (a) { use(a); close() } })
   menu.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { close(); menu.querySelector('summary').focus() } })
   menu.addEventListener('focusout', e => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) close() })
@@ -28,7 +40,7 @@ if (DONATE) { $('donate').hidden = false; document.querySelector('[data-donate]'
     const first = !notes.length; if (first) { $('notes').classList.add('first'); $('notes').querySelector('h2').textContent = 'This wall needs a note.' }
     for (const { words, name, room } of notes) { const by = [name, SCENES[room]].filter(Boolean).join(', '), cite = document.createElement('cite'); cite.textContent = by; stick(words, by && cite) }
     const b = document.createElement('button'); b.type = 'button'; b.textContent = first ? 'Write the first one' : 'Add yours'; b.onclick = open; stick(first ? 'Nobody’s written on this one yet. Want to be the first?' : 'This one’s blank. What would you write?', b); $('notes').hidden = false
-  }).catch(() => {})
+  }).catch(() => { document.querySelector('.nav [href="#notes"]').hidden = true })
   words.oninput = () => { words.style.height = 'auto'; words.style.height = words.scrollHeight + 'px'; $('left').textContent = words.value.length > 120 ? 160 - words.value.length + ' left' : '' }
   $('shut').onclick = () => sheet.close(); sheet.onclick = e => { if (e.target === sheet && !words.value) sheet.close() }
   form.onsubmit = async e => {
