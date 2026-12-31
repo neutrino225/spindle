@@ -19,6 +19,29 @@ let resting = false, covered = false, tired, scene = 'rain', info, record = 0, p
 }
 if (DONATE) { $('donate').hidden = false; document.querySelector('[data-donate]').href = DONATE }
 
+// The wall of notes stays hidden until there's a note on it. Notes are approved on notes.html.
+{
+  const wall = $('notes').querySelector('ul'), sheet = $('sheet'), form = sheet.querySelector('form'), words = form.elements.words, said = $('said'), send = form.querySelector('button')
+  const stick = (text, foot) => { const slip = document.createElement('li'), q = document.createElement('q'); q.textContent = text; slip.append(q); if (foot) slip.append(foot); wall.append(slip) }
+  const open = () => { sheet.classList.remove('sent'); said.textContent = ''; sheet.showModal(); words.focus() }
+  $('write').onclick = open; $('write').parentElement.hidden = false
+  fetch('api/notes').then(r => r.ok ? r.json() : []).then(notes => {
+    if (!notes.length) return
+    for (const { words, name, room } of notes) { const by = [name, SCENES[room]].filter(Boolean).join(', '), cite = document.createElement('cite'); cite.textContent = by; stick(words, by && cite) }
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Leave a note'; b.onclick = open; stick('This one’s blank. What would you write?', b); $('notes').hidden = false
+  }).catch(() => {})
+  words.oninput = () => { words.style.height = 'auto'; words.style.height = words.scrollHeight + 'px'; $('left').textContent = words.value.length > 120 ? 160 - words.value.length + ' left' : '' }
+  $('shut').onclick = () => sheet.close(); sheet.onclick = e => { if (e.target === sheet && !words.value) sheet.close() }
+  form.onsubmit = async e => {
+    e.preventDefault(); const v = form.elements; send.disabled = true; said.textContent = ''
+    try {
+      const r = await fetch('api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ words: words.value, name: v.name.value, room: v.room.value, show: v.show.checked, website: v.website.value }) }), a = await r.json().catch(() => ({}))
+      if (r.ok) { form.reset(); words.oninput(); sheet.classList.add('sent'); said.textContent = 'Got it, thank you! We’ll read it before it goes on the wall.'; $('shut').focus() } else said.textContent = a.error ?? 'Something went wrong. Try again in a moment.'
+    } catch { said.textContent = 'That didn’t go through. Check your connection and try again.' }
+    send.disabled = false
+  }
+}
+
 // The camera. Each stop is a scale and the point of the 1920 by 1248 scene that sits at a given place on screen.
 function stops() {
   const w = view.clientWidth, h = view.clientHeight, stop = (k, x, y, sx, sy) => ({ k, x: sx - x * k, y: sy - y * k })

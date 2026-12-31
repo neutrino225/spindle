@@ -106,6 +106,14 @@
   </div>
 </section>
 
+<section class="stuck" id="notes" hidden>
+  <svg aria-hidden="true"><filter id="plaster"><feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="5" seed="4"/><feDiffuseLighting lighting-color="#fff" surfaceScale="1.6" diffuseConstant="1.05"><feDistantLight azimuth="235" elevation="52"/></feDiffuseLighting></filter><rect width="100%" height="100%" filter="url(#plaster)"/></svg>
+  <div class="wrap">
+    <h2>Stuck to the&nbsp;wall.</h2>
+    <ul></ul>
+  </div>
+</section>
+
 <section class="get" id="get">
   <div class="wrap">
     <img src="icon.svg" width="128" height="128" alt="">
@@ -161,10 +169,27 @@
 </main>
 
 <footer class="wrap">
+  <p hidden><b>Using Spindle?</b><button type="button" id="write">Leave a note</button> and tell us how it’s going.</p>
   <p><b>Thanks to</b><a href="https://www.vinylformac.com/">Vinyl for Mac</a> by Shiv Shanmugam, which inspired this. It’s a polished app with more scenes. Spindle is a separate project and shares none of its code or images.</p>
   <p><b>Album covers</b><i>Just As I Am</i>, <i>Highway 61 Revisited</i>, <i>Led Zeppelin</i> and <i>Pet Sounds</i>, from <a href="https://commons.wikimedia.org/wiki/Category:Covers_of_music_albums_by_artist">Wikimedia Commons</a>, public domain in the United States. The artists and labels have no connection with Spindle.</p>
   <p><b>Rooms</b><a href="https://commons.wikimedia.org/wiki/File:City_of_lights_(Unsplash).jpg">City of lights</a> by Luca Bravo, <a href="https://commons.wikimedia.org/wiki/File:Union_Street,_Park_Slope,_Brooklyn.jpg">Union Street</a> by CityLimitsJunction, and models from <a href="https://polyhaven.com/">Poly Haven</a>.</p>
 </footer>
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <form>
+    <h2 id="sheet-title">Leave a note</h2>
+    <label class="ink"><span>Your note</span><textarea name="words" maxlength="160" rows="3" required placeholder="What would you write?"></textarea></label>
+    <p id="left" aria-live="polite"></p>
+    <div class="pair">
+      <label><span>Name, if you like</span><input name="name" maxlength="40" autocomplete="given-name"></label>
+      <label><span>Your room</span><select name="room"><option value="">Can’t pick</option><option value="rain">Rainy Night</option><option value="gold">Golden Hour</option><option value="dusk">Lamplight</option></select></label>
+    </div>
+    <label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    <label class="tick"><input type="checkbox" name="show" required><span>You can show this on the website.</span></label>
+    <button class="button">Stick it up</button>
+  </form>
+  <p id="said" role="status"></p>
+  <button type="button" id="shut">Close</button>
+</dialog>
 <script src="app.js" defer></script>
 </body>
 </html>

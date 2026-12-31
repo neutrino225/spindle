@@ -1,3 +1,4 @@
 art
 *.py
 *.sh
+tests

@@ -10,3 +10,5 @@ __pycache__/
 # downloaded source files, listed in scene/README.md
 scene/assets/
 .vercel/
+node_modules/
+.env*
