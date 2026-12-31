@@ -24,7 +24,7 @@ function Asked($text) { if (Test-Path $asked) { @(Get-Content $asked | Select-St
 function Song($title, $cover, $at, $end = 200) { Tell "play $title|Nobody|$Art\$cover.jpg"; Tell "at $at $end" }
 function Pick($key) { Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 $key; Start-Sleep 1; Send SpindleMenu 0x100 0x1B; Start-Sleep 1 }
 function Looks { if (Test-Path $looks) { @(Get-Content $looks | Select-String -SimpleMatch 'GET').Count } else { 0 } }
-function Lyrics-Menu($picture) { Menu-Up 5 $picture }
+function Lyrics-Menu($picture) { Menu-Up 7 $picture }
 function Menu-Up($steps, $picture) {       # opens the menu, goes up so many rows from the end and presses that one
     Send Spindle 0x8002 0 0x400; Start-Sleep 1; foreach ($i in 1..$steps) { Send SpindleMenu 0x100 0x26; Start-Sleep -Milliseconds 150 }; if ($picture) { Shot $picture }; Send SpindleMenu 0x100 0x0D; Start-Sleep 1
 }
@@ -34,7 +34,7 @@ if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-Displ
 & $probe motion; & $probe theme light; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 "Windows $([Environment]::OSVersion.Version), graphics: $((Get-CimInstance Win32_VideoController).Name -join ', '), compositor $([int]((Compositor | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB before Spindle"
 try {
-    Set-Content $latest '1.0.0'; $github = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\releases.ps1`" -Port 8932 -Log `"$looks`" -Latest `"$latest`"" -WindowStyle Hidden -PassThru; Expect 'the stand-in for GitHub is ready' { (Test-Path $looks) -and (Get-Content $looks) -contains 'ready' }
+    Set-Content $latest '1.0.0'; $github = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\releases.ps1`" -Port 8932 -Log `"$looks`" -Latest `"$latest`" -Setup `"$Setup`"" -WindowStyle Hidden -PassThru; Expect 'the stand-in for GitHub is ready' { (Test-Path $looks) -and (Get-Content $looks) -contains 'ready' }
     '--- installing'
     Start-Process $Setup; Expect 'the installer opens' { [bool](Get-Process Spindle-Setup -ErrorAction SilentlyContinue).MainWindowHandle } 20; Start-Sleep 2; Shot 'setup-1-light'
     & $probe theme dark; Start-Sleep 2; Shot 'setup-2-dark'
@@ -78,13 +78,19 @@ try {
 
     '--- a newer version'
     Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -match 'Spindle\.exe$' } | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }      # beside the clock, not behind the arrow
-    Set-Content $latest '99.0.0'; $n = Lines; $k = Looks; Menu-Up 3 '11-menu-checking'; Start-Sleep 14; Expect 'switched off, it does not look' { (Looks) -eq $k -and (Get-ItemProperty 'HKCU:\Software\Spindle').CheckForUpdates -eq '0' } 0
+    Set-Content $latest '99.0.0'; $n = Lines; $k = Looks; Menu-Up 4 '11-menu-checking'; Start-Sleep 14; Expect 'switched off, it does not look' { (Looks) -eq $k -and (Get-ItemProperty 'HKCU:\Software\Spindle').CheckForUpdates -eq '0' } 0
     Menu-Up 3 '12-menu-not-checking'; Expect 'switched on again, it looks soon' { (Looks) -eq $k + 1 } 20; Expect 'and says there is a newer version' { Logged 'newer version: 99.0.0' $n } 3
     Expect 'nothing appears over other windows' { -not (Get-Process Spindle).MainWindowHandle -or (Get-Process Spindle).MainWindowHandle -eq 0 } 0
     Start-Sleep 1; Shot '13-newer-tray-light'; & $probe theme dark; Start-Sleep 2; Send Spindle 0x8002 0 0x400; Start-Sleep 1; Shot '14-newer-menu-dark'; & $probe theme light; Start-Sleep 2; Shot '15-newer-menu-light'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1; Measure-App 'newer version'
     $before = @(Get-Process | ForEach-Object Id); Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 0x28; Send SpindleMenu 0x100 0x0D; Expect 'its row opens our own page' { Logged 'opened https://github.com/neutrino225/spindle/releases/tag/v99.0.0: 1' $n }; Start-Sleep 3
     Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue
-    $n = Lines; Menu-Up 3; Expect 'switching off takes the notice away' { Logged 'newer version: none' $n } 3; Shot '16-tray-without-dot'; Menu-Up 3
+    $n = Lines; Menu-Up 4; Expect 'switching off takes the notice away' { Logged 'newer version: none' $n } 3; Shot '16-tray-without-dot'; Menu-Up 3
+
+    '--- installing it by itself'
+    $n = Lines; $was = (Get-Process Spindle).Id; Set-Content $latest '99.0.2'; Start-Sleep 1; Menu-Up 4; Menu-Up 3; Expect 'the next one is found' { Logged 'newer version: 99.0.2' $n } 20
+    Start-Sleep 1; Expect 'nothing is downloaded unasked' { -not (Get-Content $looks | Select-String -SimpleMatch '/download/') } 0; Menu-Up 3 '17-menu-automatic'; Expect 'a damaged download is refused' { Logged 'update: The download was damaged.' $n } 60; Expect 'and Spindle stays open' { (Get-Process Spindle).Id -eq $was -and -not (Test-Path "$env:LOCALAPPDATA\Spindle\Spindle-Update.exe") } 2
+    $n = Lines; Set-Content $latest '99.0.1'; Menu-Up 4; Menu-Up 3; Expect 'a good one is found' { Logged 'newer version: 99.0.1' $n } 20; Set-Content $latest '1.0.0'
+    Expect 'it installs itself and opens again' { (Logged 'shown at' $n) -and (Get-Process Spindle -ErrorAction SilentlyContinue).Id -ne $was } 90; Expect 'and clears up' { -not (Test-Path "$env:LOCALAPPDATA\Spindle\Spindle-Update.exe") } 40
 
     '--- updating and removing'
     $n = Lines; $was = (Get-Process Spindle).Id; Set-Content "$home_\keep.txt" 'not ours'; $u = Start-Process $Setup '/S' -PassThru; $null = $u.Handle; $null = $u.WaitForExit(60000); Expect 'an update asks the open app to quit and succeeds' { $u.HasExited -and $u.ExitCode -eq 0 -and -not (Get-Process -Id $was -ErrorAction SilentlyContinue) }

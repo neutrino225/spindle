@@ -97,14 +97,15 @@ std::u32string upper(const std::u32string& s) {
     return o;
 }
 
-std::string SongDisplay::words(const std::optional<Track>& t) {
+std::string SongDisplay::words(const std::optional<Track>& t, bool on) {
     if (!t) return "";
-    auto title = cut(tidy(t->title), letters), artist = tidy(t->artist); int room = letters - int(title.size()) - 3;
+    const int most = on ? lettersBesideBars : letters;
+    auto title = cut(tidy(t->title), most), artist = tidy(t->artist); int room = most - int(title.size()) - 3;
     return artist.empty() || title.empty() || room < std::min(5, int(artist.size())) ? join(title) : join(title) + " - " + join(cut(artist, room));
 }
 
-Image SongDisplay::draw(const std::optional<Track>& t, const Smooth& smooth) {
-    std::string s = words(t); auto letter = split(decodeUtf8(s)); bool lit[rows][columns] = {}, all = true;
+Image SongDisplay::draw(const std::optional<Track>& t, const Smooth& smooth, bool on) {
+    std::string s = words(t, on); auto letter = split(decodeUtf8(s)); bool lit[rows][columns] = {}, all = true;
     int x = std::max(1, std::min(5, (columns - int(letter.size()) * 6) / 2));
     for (auto& l : letter) {
         uint8_t r[rows] = {}; if (!dots(l, r)) { all = false; break; }
@@ -115,7 +116,16 @@ Image SongDisplay::draw(const std::optional<Track>& t, const Smooth& smooth) {
     for (size_t i = 3; i < out.px.size(); i += 4) out.px[i] = 255;
     for (int y = 0; y < rows; y++) for (int c = 0; c < columns; c++)      // unlit dots still show faintly, as on a real one
         for (int j = 1; j < dot - 1; j++) { uint8_t* p = out.at(c * dot + 1, y * dot + j); for (int i = 0; i < dot - 2; i++, p += 4) p[0] = p[1] = p[2] = all && lit[y][c] ? 255 : 60; }
-    if (!all && smooth) smooth(out, s);
+    if (!all && smooth) {
+        if (!on) { smooth(out, s); return out; }
+        auto copy = [](const Image& a, Image& b) { for (int y = 0; y < a.h; y++) std::copy_n(a.at(0, y), size_t(std::min(a.w, b.w)) * 4, b.at(0, y)); };
+        Image left(bars * dot, rows * dot); copy(out, left); smooth(left, s); copy(left, out);
+    }
+    return out;
+}
+Image SongDisplay::allLit() {
+    Image out(columns * dot, rows * dot); for (size_t i = 3; i < out.px.size(); i += 4) out.px[i] = 255;
+    for (int y = 0; y < rows; y++) for (int c = bars; c < columns; c++) for (int j = 1; j < dot - 1; j++) std::fill_n(out.at(c * dot + 1, y * dot + j), (dot - 2) * 4, uint8_t(255));
     return out;
 }
 }

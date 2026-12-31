@@ -8,7 +8,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
 /// One window per display, kept in step with the music and the power rules.
 @MainActor final class Desktop {
     private struct Screen { let window: NSWindow, view: SceneView, pixels: CGSize, redraw: Redrawer }
-    private struct Pictures: @unchecked Sendable { var now, label, pile, display: CGImage? }
+    private struct Pictures: @unchecked Sendable { var now, label, pile, display, lit: CGImage? }
     private var screens: [UInt32: Screen] = [:], retired: [NSWindow] = [], tokens: [(NotificationCenter, NSObjectProtocol)] = []
     let scenes: [SceneChoice]
     private(set) var scene: SceneChoice?
@@ -21,13 +21,24 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     private var cue = SpinCue(), rest: Task<Void, Never>?
     var spinOnBattery: Bool { didSet { UserDefaults.standard.set(spinOnBattery, forKey: "spinOnBattery"); policy.spinOnBattery = spinOnBattery; refresh(animated: true) } }
 
+    /// Off until the user asks for it, because macOS then has to ask whether Spindle may hear the music.
+    var showBars: Bool { didSet {
+        UserDefaults.standard.set(showBars, forKey: "showVisualizer")
+        if !showBars { for s in screens.values { s.view.light(nil) } }
+        for s in screens.values { s.redraw.request(.display, animated: true) }; refresh(animated: true)
+    } }
+    var hasBars: Bool { Visualizer.isPossible && (screens.isEmpty || screens.values.contains { $0.view.hasDisplay }) }
+    var hearsNothing: Bool { visualizer.hearsNothing }
+    private let visualizer = Visualizer()
+    private var player: Player?
+
     let lyrics: LyricsFollower
     /// Off until the user asks for it, because it tells a website which songs are played.
     var showLyrics: Bool { didSet { UserDefaults.standard.set(showLyrics, forKey: "showLyrics"); if !showLyrics { lyrics.clear() }; refresh(animated: true) } }
     var hasLyrics: Bool { screens.isEmpty || screens.values.contains { $0.view.hasLyrics } }
 
     init(scenes: URL, support: URL, source: ArtworkSource, lyrics: LyricsFollower) {
-        self.lyrics = lyrics; showLyrics = UserDefaults.standard.bool(forKey: "showLyrics")
+        showBars = Visualizer.isPossible && UserDefaults.standard.bool(forKey: "showVisualizer"); self.lyrics = lyrics; showLyrics = UserDefaults.standard.bool(forKey: "showLyrics")
         spinOnBattery = UserDefaults.standard.bool(forKey: "spinOnBattery"); policy.spinOnBattery = spinOnBattery
         self.scenes = SceneChoice.available(in: scenes); scene = SceneChoice.pick(UserDefaults.standard.string(forKey: "scene"), from: self.scenes)
         pileFile = support.appendingPathComponent("pile.png")
@@ -44,6 +55,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             if words != nil { lookForWidgets() }
             for s in screens.values { s.view.lyrics(words, animated: policy.mayFade && s.window.occlusionState.contains(.visible)) }
         }
+        visualizer.onDots = { [weak self] d in for s in self?.screens.values ?? [:].values { s.view.bars(d) } }
         readSettings()
         // Fires only when the Mac switches between mains and battery, not as the battery level changes.
         let me = Unmanaged.passUnretained(self).toOpaque()   // lives as long as the app
@@ -82,7 +94,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     private func retire() { for w in retired { w.close() }; retired = [] }
 
     func music(_ s: PlayerState?) {
-        policy.isPlaying = s?.isPlaying ?? false
+        policy.isPlaying = s?.isPlaying ?? false; player = s?.player
         if cue.starts(s) {
             policy.resting = false; rest?.cancel()
             rest = Task { [weak self] in   // one wake-up, then nothing until the next song
@@ -125,7 +137,8 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         view.lyrics(lyrics.words, animated: false)
         let c = Compositor(assets: assets)
         return Screen(window: w, view: view, pixels: s.pixels, redraw: Redrawer { [weak self, weak view, weak w] parts, animated in
-            guard let self, let p = await compose(c, parts), let view, let w, screens.values.contains(where: { $0.view === view }) else { return }
+            guard let self, let p = await compose(c, parts, lit: showBars && view?.isReadyForBars == false), let view, let w, screens.values.contains(where: { $0.view === view }) else { return }
+            if let l = p.lit, showBars { view.light(l) }
             view.show(now: p.now, label: p.label, pile: p.pile, display: p.display, animated: animated && w.occlusionState.contains(.visible))
             if !w.isVisible { w.orderFrontRegardless() }
             retire()
@@ -134,14 +147,14 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     }
 
     /// Builds the pictures off the main thread, always from the latest covers.
-    private func compose(_ c: Compositor, _ parts: Parts) async -> Pictures? {
-        let art = Art(image: covers.art), old = Art(image: covers.pile), track = covers.track
+    private func compose(_ c: Compositor, _ parts: Parts, lit: Bool) async -> Pictures? {
+        let art = Art(image: covers.art), old = Art(image: covers.pile), track = covers.track, bars = showBars
         return await Task.detached(priority: .utility) {
             do {
                 var p = Pictures()
                 if parts.contains(.cover) { p.now = try c.patch(.now, art: art.image); p.label = c.label(art.image) }
                 if parts.contains(.pile) { p.pile = try c.patch(.pile, art: old.image) }
-                if parts.contains(.display), c.hasDisplay { p.display = try c.patch(.display, art: SongDisplay.draw(track)) }
+                if parts.contains(.display), c.hasDisplay { p.display = try c.patch(.display, art: SongDisplay.draw(track, bars: bars)); if lit { p.lit = try c.patch(.display, art: SongDisplay.allLit()) } }
                 return p
             } catch { return nil }
         }.value
@@ -151,11 +164,13 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     private func refresh(animated: Bool) {
         policy.displayAwake = !asleep && !locked
         lyrics.isShowing = showLyrics && policy.displayAwake && screens.values.contains { $0.view.hasLyrics && $0.window.occlusionState.contains(.visible) }
+        var moves = false
         for (id, s) in screens {
-            var p = policy; p.isVisible = s.window.occlusionState.contains(.visible)
+            var p = policy; p.isVisible = s.window.occlusionState.contains(.visible); moves = moves || p.mayMove && s.view.hasDisplay
             log.notice("display \(id) visible \(p.isVisible) playing \(p.isPlaying) moving \(p.mayMove) plugged in \(p.pluggedIn)")
             s.view.update(playing: p.isPlaying, moving: p.mayMove, animated: animated && p.isVisible && p.displayAwake && !p.reduceMotion)
         }
+        visualizer.follow(showBars && moves ? player : nil)
     }
     /// macOS tells any app where windows are, though not what is in them. Widgets lie just above the desktop icons.
     private func lookForWidgets() {

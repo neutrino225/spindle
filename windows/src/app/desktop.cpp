@@ -67,7 +67,7 @@ static HMONITOR chooseMonitor(RECT& area) {
 Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world)
     : rooms(Room::available(scenes)), lyrics(std::move(world)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png") {
     self = this; const Room* r = Room::pick(narrow(setting(L"Room").c_str()), rooms); if (r) room = r->id;
-    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; lyrics.onChange = [this] { drawLine(true); };
+    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; wantBars = setting(L"ShowVisualizer") == L"1"; ear.onDots = [this](const std::vector<bool>& on) { if (stage) stage->bars(on); }; lyrics.onChange = [this] { drawLine(true); };
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = className; RegisterClassW(&c);
     covers.onChange = [this](unsigned parts) {
         if (parts & Parts::pile) disk.run([p = covers.pile, f = pileFile] { if (p) savePicture(*p, f); });
@@ -86,10 +86,20 @@ void Desktop::setSpinOnBattery(bool on) { policy.spinOnBattery = on; setSetting(
 
 void Desktop::setShowLyrics(bool on) { wantLyrics = on; setSetting(L"ShowLyrics", on ? L"1" : L"0"); if (!on) lyrics.clear(); refresh(true); }
 
+void Desktop::setShowBars(bool on) {
+    wantBars = on; setSetting(L"ShowVisualizer", on ? L"1" : L"0"); if (!on && stage) stage->noBars();
+    redraw(Parts::display, true); refresh(true);
+}
+/// The display's words, and the lit dots the bars are cut from if they are still needed.
+static void drawDisplay(const Compositor& c, const SceneAssets& a, const std::optional<Track>& track, bool bars, bool lit, Patches& to) {
+    if (!a.has(Slot::display)) return;
+    Image d = SongDisplay::draw(track, drawSmooth, bars); to.display = c.patch(Slot::display, &d); if (lit) { Image all = SongDisplay::allLit(); to.bars = BarsArt::make(a, c.patch(Slot::display, &all)); }
+}
+
 void Desktop::show() { isShown = true; attempts = 0; rebuild(); }
 void Desktop::hide() { isShown = false; cancel(rebuildTimer); close(); }
 void Desktop::close() {
-    watch(false); cancel(lookTimer); opening++; line++; lit.reset(); stage.reset(); target.reset(); lyrics.show(false);
+    watch(false); cancel(lookTimer); opening++; line++; lit.reset(); ear.follow({}); stage.reset(); target.reset(); lyrics.show(false);
     if (graphics) graphics->dcomp->Commit();
     if (hwnd) { closing = true; DestroyWindow(hwnd); closing = false; hwnd = nullptr; }
     graphics.reset(); parent = nullptr; monitor = nullptr;
@@ -120,11 +130,11 @@ void Desktop::rebuild() {
 void Desktop::open() {
     const Room* r = Room::pick(room, rooms); if (!r || !hwnd) return;
     int mine = ++opening, w = area.right - area.left, h = area.bottom - area.top;
-    auto art = covers.art, old = covers.pile; auto track = covers.track;
-    background([this, mine, w, h, folder = r->folder, art, old, track] {
+    auto art = covers.art, old = covers.pile; auto track = covers.track; bool bars = wantBars;
+    background([this, mine, w, h, folder = r->folder, art, old, track, bars] {
         auto p = RoomPictures::read(folder, w, h); auto s = std::make_shared<Patches>();
-        if (p) { Compositor c(p->assets); s->now = c.patch(Slot::now, art.get()); s->label = c.label(art.get()); s->pile = c.patch(Slot::pile, old.get()); if (p->assets->has(Slot::display)) { Image d = SongDisplay::draw(track, drawSmooth); s->display = c.patch(Slot::display, &d); } }
-        post([this, mine, w, h, p, s, art, old, track] {
+        if (p) { Compositor c(p->assets); s->now = c.patch(Slot::now, art.get()); s->label = c.label(art.get()); s->pile = c.patch(Slot::pile, old.get()); drawDisplay(c, *p->assets, track, bars, bars, *s); }
+        post([this, mine, w, h, p, s, art, old, track, bars] {
             if (mine != opening || !hwnd) return;
             if (!p) { note("cannot read the room"); return; }
             auto next = std::make_shared<Stage>(graphics, p->assets);
@@ -132,7 +142,8 @@ void Desktop::open() {
             next->show(*s, false); stage = next; line++; lit.reset(); look(); target->SetRoot(stage->root()); refresh(false); HRESULT hr = graphics->dcomp->Commit();
             if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_SHOWNA);
             note("room %s shown at %dx%d (%08lx)", p->assets->folder.c_str(), w, h, (unsigned long)hr);
-            unsigned changed = (art != covers.art ? unsigned(Parts::cover) : 0) | (old != covers.pile ? unsigned(Parts::pile) : 0) | (track != covers.track ? unsigned(Parts::display) : 0);
+            unsigned changed = (art != covers.art ? unsigned(Parts::cover) : 0) | (old != covers.pile ? unsigned(Parts::pile) : 0) | (track != covers.track || bars != wantBars ? unsigned(Parts::display) : 0);
+            if (!wantBars) stage->noBars();
             if (changed) redraw(changed, true);
             drawLine(false);
             later(1000, [this] { if (graphics) graphics->rest(); });
@@ -142,7 +153,7 @@ void Desktop::open() {
 void Desktop::choose(const Room& r) { if (r.id == room) return; room = r.id; setSetting(L"Room", wide(room)); if (isShown) open(); }
 
 void Desktop::music(const PlayerState& s) {
-    policy.playing = s.playing;
+    policy.playing = s.playing; player = s.player;
     if (cue.starts(s)) {
         policy.resting = false; cancel(restTimer);       // one wake-up, then nothing until the next song
         restTimer = later(10000, [this] { restTimer = 0; policy.resting = true; refresh(true); });
@@ -158,13 +169,13 @@ void Desktop::redraw(unsigned parts, bool animated) { waiting |= parts; waitingA
 void Desktop::drawNext() {
     if (!waiting || !stage) { waiting = 0; return; }      // a room that opens later starts from the latest covers
     unsigned parts = std::exchange(waiting, 0u); bool animated = waitingAnimated; drawing = true;
-    background([this, parts, animated, to = std::weak_ptr(stage), a = stage->assets, art = covers.art, old = covers.pile, track = covers.track] {
+    background([this, parts, animated, to = std::weak_ptr(stage), a = stage->assets, art = covers.art, old = covers.pile, track = covers.track, bars = wantBars, lit = wantBars && !stage->hasBars()] {
         Compositor c(a); auto p = std::make_shared<Patches>();
         if (parts & Parts::cover) { p->now = c.patch(Slot::now, art.get()); p->label = c.label(art.get()); }
         if (parts & Parts::pile) p->pile = c.patch(Slot::pile, old.get());
-        if (parts & Parts::display && a->has(Slot::display)) { Image d = SongDisplay::draw(track, drawSmooth); p->display = c.patch(Slot::display, &d); }
+        if (parts & Parts::display) drawDisplay(c, *a, track, bars, lit, *p);
         post([this, p, animated, to] {
-            drawing = false;
+            drawing = false; if (!wantBars) p->bars = nullptr;
             if (auto s = to.lock(); s && s == stage) { s->show(*p, animated && sceneSeen && !asleep && !locked && !policy.reduceMotion); if (graphics) graphics->rest(); }
             drawNext();
         });
@@ -193,6 +204,7 @@ void Desktop::refresh(bool animated) {
     policy.displayAwake = !asleep && !locked; lyrics.show(wantLyrics && policy.displayAwake && wordsSeen && stage && stage->assets->lyrics); if (!stage) return;
     watch(policy.playing && policy.displayAwake);
     note("playing %d visible %d awake %d saver %d still %d resting %d plugged in %d: moving %d", policy.playing, policy.visible, policy.displayAwake, policy.lowPower, policy.reduceMotion, policy.resting, policy.pluggedIn, policy.mayMove());
+    ear.follow(wantBars && policy.mayMove() ? std::optional(player) : std::nullopt);
     stage->update(policy.playing, policy.mayMove(), animated && policy.visible && policy.displayAwake && !policy.reduceMotion);
 }
 

@@ -1,7 +1,9 @@
-**Two monitors? Spindle now picks the right one.**
+**Little bars that dance to your music, and updates in one click.**
 
-- **On a PC, or a Mac without a screen of its own:** with two monitors, Spindle now uses the one that isn't your main screen. With three or more, it picks the largest of the others.
-- **On a laptop with one monitor:** nothing changes, Spindle still uses the monitor.
+- **Visualizer:** choose **Show Visualizer** in the menu and ten small bars move with the song at the end of the display. It's off until you turn it on, and the sound is never kept or sent. On a Mac it needs macOS 14.4 or later, and your Mac will ask you to allow it.
+- **Updates in one click:** from now on, when a new version is out, Spindle's menu downloads it, checks it and opens it again. Or turn on **Install Updates Automatically** and it does that by itself once the music stops.
+
+You need to install this version yourself one last time, because older ones can only tell you about it.
 
 **On Mac: download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 

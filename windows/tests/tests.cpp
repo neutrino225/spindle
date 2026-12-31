@@ -1,5 +1,6 @@
 // Runs everywhere: ./windows/build.sh test
 #include "../src/core/canvas.h"
+#include "../src/core/levels.h"
 #include "../src/core/lyrics.h"
 #include "../src/core/lyricsart.h"
 #include "../src/core/motion.h"
@@ -162,22 +163,54 @@ TEST(words_lightUpInsideTheWindow) {
     int was = smooth; for (const char* t : {"夜に駆ける", "أغنية طويلة", "🔥"}) { SongDisplay::draw(Track{t, "", ""}, f); CHECK(++was == smooth); }
 }
 
+static void play(Levels& l, double hz, int pieces = 8, float loud = 0.3f, double rate = 44100) {
+    int n = int(rate / 16); std::vector<float> s(size_t(n), 0); for (int p = 0; p < pieces; p++) { for (int i = 0; i < n; i++) s[size_t(i)] = loud * float(std::sin(2 * 3.14159265358979 * hz * (p * n + i) / rate)); l.hear(s.data(), n, rate); }
+}
+TEST(bars_lowNotesOnTheLeftHighOnesOnTheRight) {
+    for (double rate : {44100., 48000., 96000.}) for (auto [hz, bar] : {std::pair{60., 0}, {600., 4}, {6500., 9}}) { Levels l; play(l, hz, 8, 0.3f, rate); CHECK(std::max_element(l.bars.begin(), l.bars.end()) - l.bars.begin() == bar); CHECK(l.bars[size_t(bar)] > 0.9f); CHECK(l.bars[size_t(bar ? 0 : 6)] < 0.2f); }
+}
+TEST(bars_fallAndDisappear) {
+    auto any = [](const std::vector<bool>& d) { return std::find(d.begin(), d.end(), true) != d.end(); }; Levels none, quiet, l; play(none, 100, 8, 0); CHECK(!any(none.dots())); play(quiet, 600, 16, 0.02f); CHECK(quiet.bars[4] > 0.9f);
+    play(l, 600); play(l, 600, 4, 0); CHECK(l.peaks[4] > l.bars[4] + 0.2f && l.peaks[4] < 1); CHECK(any(l.dots())); for (int i = 0; i < 40; i++) l.sink(0.062f); CHECK(!any(l.dots()));
+    float odd[] = {NAN, INFINITY, 1}; l.hear(odd, 3, 44100); l.hear(odd, 0, 44100); l.hear(odd, 3, 0); for (float b : l.bars) CHECK(std::isfinite(b));
+}
+TEST(bars_wordsMakeRoom) {
+    CHECK(SongDisplay::words(Track{"Blinding Lights", "The Weeknd", ""}, true) == "BLINDING LIGHTS - THE…"); int most = 0;
+    Image d = SongDisplay::draw(Track{"WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "", ""}, nullptr, true); for (int y = 0; y < d.h; y++) for (int x = 0; x < d.w; x++) if (d.at(x, y)[0] > 150) most = std::max(most, x); CHECK(most > 1000 && most < SongDisplay::bars * SongDisplay::dot);
+    int wide = 0; Image s = SongDisplay::draw(Track{"夜に駆ける", "", ""}, [&](Image& i, const std::string&) { wide = i.w; std::fill(i.px.begin(), i.px.end(), uint8_t(200)); }, true); CHECK(wide == SongDisplay::bars * SongDisplay::dot); CHECK(s.w == 178 * 14 && s.at(wide - 1, 5)[0] == 200 && s.at(wide + 7, 7)[0] == 60);
+}
+TEST(bars_lieOnTheEndOfTheDisplay) {
+    auto a = SceneAssets::open(fixtures() + "/640x416"); Image all = SongDisplay::allLit(); auto whole = Compositor(a).patch(Slot::display, &all); auto b = BarsArt::make(*a, whole); CHECK(b); if (!b) return;
+    Box d = a->box("display"); CHECK(b->box.x > d.x + d.w * 0.7 && b->box.x + b->box.w <= d.x + d.w && b->box.y >= d.y && b->box.y + b->box.h <= d.y + d.h); CHECK(!BarsArt::make(*a, nullptr));
+    std::vector<bool> on(390); size_t shown = 0; for (uint8_t v : b->draw(on).px) shown += v; CHECK(!shown); on.assign(390, true); Image i = b->draw(on); for (size_t k = 0; k < b->dot.size(); k++) CHECK((i.px[k * 4 + 3] == 255) == (b->dot[k] >= 0));
+    std::set<int> seen(b->dot.begin(), b->dot.end()); CHECK(seen.size() > 300);
+}
+
 TEST(menu_saysWhatIsPlaying) {
     MenuState s; CHECK(s.title() == "Nothing playing"); s.track = Track{"Harlem", "Bill Withers", "Just As I Am"}; CHECK(s.title() == "Harlem" && s.artist() == "Bill Withers"); s.track->title = ""; CHECK(s.title() == "Just As I Am");
     MenuRow v{Item::visible, 0, {}}; CHECK(s.label(v) == "Hide Spindle"); s.shown = false; CHECK(s.label(v) == "Show Spindle");
     CHECK(!s.lyrics); CHECK(s.label({Item::lyrics, 0, {}}) == "Show Lyrics"); CHECK(s.lyricsNote() == "Looks up each song on lrclib.net"); s.missing = true; CHECK(s.lyricsNote() == "No timed lyrics found for this song");
 }
 TEST(menu_keysReachEverythingAndComeBack) {
-    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 10); std::set<int> seen; int at = -1; for (int i = 0; i < 8; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 7 && at == 1);
-    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 9 && l.move(9, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 9);
+    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 11); std::set<int> seen; int at = -1; for (int i = 0; i < 9; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 8 && at == 1);
+    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 10 && l.move(10, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 10);
     for (auto& a : l.rows) for (auto& b : l.rows) if (&a != &b) CHECK(a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h);
 }
 TEST(menu_newerVersionComesFirst) {
     using K = MenuLayout::Key; MenuLayout l(3, true), old(3); CHECK(l.rows[0].item == Item::update && l.rows[1].item == Item::song && l.rows.size() == old.rows.size() + 1 && l.lines.size() == old.lines.size() + 1 && l.height > old.height);
     CHECK(l.lines[0] > l.rows[0].box.y + l.rows[0].box.h && l.lines[0] < l.rows[1].box.y);
-    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 10 && l.move(10, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
+    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 11 && l.move(11, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
     MenuLayout five(5, true); CHECK(five.move(2, K::down) == 5 && five.move(5, K::up) == 2 && five.move(4, K::down) == 7 && five.move(6, K::right) == 2); MenuLayout none(0, true); CHECK(none.move(0, K::down) == 2 && none.move(2, K::up) == 0);
     MenuState s; s.update = "1.2.0"; CHECK(s.label(l.rows[0]) == "Update to Spindle 1.2.0…"); CHECK(s.checking && s.label({Item::checking, 0, {}}) == "Check for Updates" && s.isChecked({Item::checking, 0, {}})); s.checking = false; CHECK(!s.isChecked({Item::checking, 0, {}}) && !s.isChecked(l.rows[0]) && !s.isChecked({Item::quit, 0, {}}));
+}
+TEST(menu_offersToInstallUpdates) {
+    using K = MenuLayout::Key; MenuLayout l(3, true, true), old(3, true); CHECK(l.rows.size() == old.rows.size() + 1 && l.height > old.height); std::set<int> seen; int at = -1; for (int i = 0; i < 20; i++) seen.insert(at = l.move(at, K::down)); CHECK(seen.size() == l.rows.size() - 3);      // all but the song and two of the three rooms
+    MenuState s; s.update = "1.2.0"; s.installs = true; MenuRow u{Item::update, 0, {}}, a{Item::automatic, 0, {}}; CHECK(s.label(u) == "Update to Spindle 1.2.0"); s.updating = true; CHECK(s.label(u) == "Updating to Spindle 1.2.0…"); CHECK(s.label(a) == "Install Updates Automatically" && !s.isChecked(a)); s.automatic = true; CHECK(s.isChecked(a));
+}
+TEST(updates_sayHowToCheckTheDownload) {
+    auto read = [](const std::string& digest, const char* size = "65275235") { return Updates::read("1.0.0", std::string("{\"tag_name\":\"v1.1.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Spindle-Setup.exe\",\"state\":\"uploaded\",\"size\":") + size + ",\"digest\":" + digest + "}]}"); };
+    auto f = read("\"sha256:" + std::string(64, 'B') + "\""); CHECK(f && f->version == "1.1.0" && f->sha256 == std::string(64, 'b') && f->size == 65275235 && f->file() == "/neutrino225/spindle/releases/download/v1.1.0/Spindle-Setup.exe");
+    for (std::string bad : {std::string("null"), std::string("\"md5:12\""), "\"sha256:" + std::string(63, 'a') + "\"", "\"sha256:" + std::string(64, 'g') + "\""}) { auto g = read(bad); CHECK(g && g->sha256.empty()); } CHECK(read("null", "-5")->size == 0);
 }
 TEST(tray_dotStandsApart) {
     for (int size : {16, 20, 24, 32}) for (bool white : {false, true}) {

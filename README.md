@@ -41,11 +41,20 @@ You need an Apple silicon Mac with macOS 14 or later.
 
 **On Windows (beta):** you need 64-bit Windows 10 (1809 or later) or 11. Open [Spindle-Setup.exe](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe). If Windows warns you about an unknown app, click **More info**, then **Run anyway**.
 
+## Visualizer
+
+Turn on **Show Visualizer** in the menu and ten small bars move with the music at the end of the turntable's display. It's off until you ask for it, and moves only while the record turns. On a Mac it needs macOS 14.4 or later and listens only to Spotify or Apple Music. Older versions of Windows can't pick out one app, so there it measures everything the PC plays. The sound is never kept or sent.
+
+## Updating
+
+When a new version is out, the record icon gets a dot and the menu offers it. One click downloads it from GitHub, checks it and opens it again. **Install Updates Automatically** does the same by itself once the music stops. On a Mac, macOS may ask you to allow Spotify or Apple Music again afterwards.
+
 ## Easy on your battery
 
 | | |
 |---|---|
 | **Processor** | About 0.1% of one core for Spindle itself, averaged over ten minutes of normal use on an M5 Mac |
+| **Visualizer, if you turn it on** | About 1% of one core while the record turns |
 | **Memory** | About 40 MB |
 | **Plugged in** | Spins all song long |
 | **On battery** | Spins for ten seconds, then rests |

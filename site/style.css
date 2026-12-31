@@ -142,7 +142,7 @@ h1 span{display:block;overflow:hidden;padding:.06em .08em .14em 0}h1 i{display:b
 .give:has(.button:is(:hover,:focus-visible)) .disc div{animation-play-state:running}
 
 .ask-us{scroll-margin-top:2rem;padding-block:clamp(4.5rem,8vw,7rem)}.ask-us h2{font-size:clamp(2rem,3.2vw,3rem)}
-dl{margin:clamp(2rem,4svh,3rem) 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(2.5rem,4.5vw,4.5rem) clamp(1.5rem,5vw,6rem)}
+dl{margin:clamp(2rem,4svh,3rem) 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,34rem));gap:clamp(2.5rem,4.5vw,4.5rem) clamp(1.5rem,5vw,6rem)}
 dt{font:500 1.25rem/1.3 var(--head);margin-bottom:.4rem;text-wrap:balance}dd{margin:0;color:var(--dust);max-width:22em}
 footer{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem clamp(1.5rem,5vw,6rem);padding-block:3rem 4rem;border-top:1px solid var(--rust);font-size:.9375rem}footer b{display:block;margin-bottom:.4rem;color:var(--bone);font:500 1rem/1.3 var(--head)}
 

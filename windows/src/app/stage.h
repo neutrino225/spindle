@@ -1,5 +1,6 @@
 #pragma once
 #include "win.h"
+#include "../core/levels.h"
 #include "../core/motion.h"
 #include "../core/music.h"
 #include "../core/scene.h"
@@ -14,6 +15,7 @@ struct Graphics {
     bool healthy() const;
     /// Copies a picture into the compositor.
     Com<IDCompositionSurface> surface(const Image& i, bool opaque);
+    bool draw(IDCompositionSurface* to, const Image& i);
     /// Hands working memory back once the pictures are in place.
     void rest();
 };
@@ -23,7 +25,7 @@ struct RoomPictures {
     std::shared_ptr<const SceneAssets> assets; Picture base, arm, fixed;
     static std::shared_ptr<RoomPictures> read(const std::string& room, int w, int h);
 };
-struct Patches { Picture now, label, pile, display; };
+struct Patches { Picture now, label, pile, display; std::shared_ptr<const BarsArt> bars; };
 
 /// One room on the desktop. Everything is a still except the label; this does no work between changes.
 class Stage : public std::enable_shared_from_this<Stage> {
@@ -43,6 +45,10 @@ public:
     Box toScene(const Rect& r) const;
     /// Shows one line of a song. Without one the place stays ready but bare, and once `ready` is false it is put away. `fog` is needed only the first time.
     void lyrics(const Picture& line, const Picture& fog, bool ready, bool animated);
+    bool hasBars() const { return art != nullptr; }
+    /// Which dots at the end of the display are lit, top row first. Nothing else is drawn again.
+    void bars(const std::vector<bool>& on);
+    void noBars();
     IDCompositionVisual* root() const { return top.get(); }
     const std::shared_ptr<const SceneAssets> assets;
 private:
@@ -51,6 +57,7 @@ private:
     std::shared_ptr<Graphics> g;
     Visual top, plane, turner, armBox, armPicture;
     Slot now, pile, display, label, words;
+    Visual glow; std::shared_ptr<const BarsArt> art; Com<IDCompositionSurface> dots; bool glows = false;
     Visual mist; double mistFrom = 0, mistTo = 0, mistStart = 0, mistOver = 0; bool misted = false;
     Com<IDCompositionRotateTransform> turn;
     Com<IDCompositionSurface> strip;       // all twelve pictures of the arm, only while it moves

@@ -22,10 +22,13 @@ std::shared_ptr<Graphics> Graphics::make() {
 bool Graphics::healthy() const { BOOL ok = FALSE; return OK(dcomp->CheckDeviceState(&ok)) && ok && OK(device->GetDeviceRemovedReason()); }
 Com<IDCompositionSurface> Graphics::surface(const Image& i, bool opaque) {
     Com<IDCompositionSurface> s; if (FAILED(dcomp->CreateSurface(UINT(i.w), UINT(i.h), DXGI_FORMAT_B8G8R8A8_UNORM, opaque ? DXGI_ALPHA_MODE_IGNORE : DXGI_ALPHA_MODE_PREMULTIPLIED, s.put()))) return {};
+    return draw(s.get(), i) ? s : Com<IDCompositionSurface>();
+}
+bool Graphics::draw(IDCompositionSurface* s, const Image& i) {
     Com<ID3D11Texture2D> t; POINT at{};
-    if (FAILED(s->BeginDraw(nullptr, IID_ID3D11Texture2D, t.any(), &at))) return {};
+    if (FAILED(s->BeginDraw(nullptr, IID_ID3D11Texture2D, t.any(), &at))) return false;
     D3D11_BOX b{UINT(at.x), UINT(at.y), 0, UINT(at.x + i.w), UINT(at.y + i.h), 1}; context->UpdateSubresource(t.get(), 0, &b, i.px.data(), UINT(i.w) * 4, 0); t.reset();
-    return OK(s->EndDraw()) ? s : Com<IDCompositionSurface>();
+    return OK(s->EndDraw());
 }
 void Graphics::rest() {
     context->ClearState(); context->Flush(); Com<IDXGIDevice3> d; if (OK(device->QueryInterface(IID_IDXGIDevice3, d.any()))) d->Trim();
@@ -52,6 +55,7 @@ bool Stage::build(const RoomPictures& p, int w, int h) {
     for (auto [slot, which] : {std::pair{&now, spindle::Slot::now}, {&pile, spindle::Slot::pile}, {&display, spindle::Slot::display}}) if (a.has(which)) {
         Box b = a.box(name(which)); slot->box = add(top.get(), last, float(b.x), float(b.y)); if (!slot->box) return false; last = slot->box.get();
     }
+    if (a.has(spindle::Slot::display)) { glow = add(top.get(), last, 0, 0); if (!glow) return false; last = glow.get(); }
     if (a.lyrics) {       // under the arm, over everything else
         Box b = a.box("lyrics"); mist = add(top.get(), last, float(b.x), float(b.y)); words.box = add(top.get(), mist.get(), float(b.x), float(b.y)); if (!mist || !words.box) return false; last = words.box.get();
     }
@@ -100,10 +104,21 @@ void Stage::put(Slot& s, const Picture& p, bool opaque, bool fade) {
     s.coming = add(s.box.get(), s.picture.get(), 0, 0); if (!s.coming) return; s.coming->SetEffect(e.get()); s.coming->SetContent(f.get());
 }
 void Stage::show(const Patches& p, bool animated) {
+    if (p.bars && glow) { noBars(); art = p.bars; glow->SetOffsetX(float(art->box.x)); glow->SetOffsetY(float(art->box.y)); }
     finishFades(); put(now, p.now, true, animated); put(pile, p.pile, true, animated); put(display, p.display, true, animated); put(label, p.label, false, animated); g->dcomp->Commit();
     if (now.coming || pile.coming || display.coming || label.coming)
         fadeTimer = later(750, [w = weak_from_this()] { if (auto s = w.lock()) { s->fadeTimer = 0; s->finishFades(); s->g->dcomp->Commit(); s->g->rest(); } });
 }
+
+void Stage::bars(const std::vector<bool>& on) {
+    if (!art) return;
+    if (std::find(on.begin(), on.end(), true) == on.end()) { if (glows) { glows = false; glow->SetContent(nullptr); g->dcomp->Commit(); } return; }
+    Image i = art->draw(on); if (!dots) dots = g->surface(i, false); else if (!g->draw(dots.get(), i)) dots.reset();
+    if (!dots) return;
+    if (!glows) { glows = true; glow->SetContent(dots.get()); }
+    g->dcomp->Commit();
+}
+void Stage::noBars() { if (!art) return; glow->SetContent(nullptr); glows = false; dots.reset(); art.reset(); g->dcomp->Commit(); }
 
 bool Stage::fade(IDCompositionVisual* v, double from, double to, double over, double t) {
     Com<IDCompositionAnimation> a; Com<IDCompositionEffectGroup> e; if (FAILED(g->dcomp->CreateEffectGroup(e.put()))) return false;

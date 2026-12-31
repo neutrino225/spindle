@@ -1,6 +1,7 @@
 #include "desktop.h"
 #include "menu.h"
 #include "pictures.h"
+#include "updater.h"
 #include "web.h"
 #include "../core/updates.h"
 #include <objbase.h>
@@ -39,8 +40,9 @@ public:
         CoTaskMemFree(local); CreateDirectoryW(wide(support).c_str(), nullptr);
         desktop = std::make_unique<Desktop>(here + "/Scenes", support, [this](const PlayerState& s, CoverKeeper::Done d) { media.artwork(s, std::move(d)); }, world());
         media.onPoint = [this](Player who, const std::optional<PlayPoint>& p) { if (!playing.current || playing.current->player != who) return; if (p) desktop->lyrics.moved(*p); else desktop->lyrics.follow(playing.current); };
-        menu.onPick = [this](Item i, int n) { picked(i, n); }; media.onState = [this](const PlayerState& s) { playing.apply(s); desktop->music(*playing.current); desktop->retryCover(); };
-        updates.onChange = [this] { note("newer version: %s", updates.available() ? updates.available()->c_str() : "none"); icon(NIM_MODIFY); };
+        menu.onPick = [this](Item i, int n) { picked(i, n); }; media.onState = [this](const PlayerState& s) { playing.apply(s); desktop->music(*playing.current); desktop->retryCover(); updateQuietly(); };
+        updates.onChange = [this] { note("newer version: %s", updates.available().value_or("none").c_str()); icon(NIM_MODIFY); updateQuietly(); };
+        later(20000, [support] { tidyUpdate(support); }); home = support;
         icon(NIM_ADD); desktop->show(); media.start(); updates.turn(setting(L"CheckForUpdates", L"1") != L"0");
 
         MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { if (runPosted(m)) continue; TranslateMessage(&m); DispatchMessageW(&m); }
@@ -49,6 +51,22 @@ public:
 private:
     std::unique_ptr<Desktop> desktop; Media media; NowPlaying playing; Menu menu; UINT taskbar = 0, again = 0; UINT_PTR alarm = 0, daily = 0; HICON image = nullptr; Updates updates{github(), VERSION};
 
+    std::string home, tried; bool updating = false;
+    static bool installsItself() { return setting(L"InstallUpdates") == L"1"; }
+    bool canUpdate() const { auto& f = updates.release(); return f && !f->sha256.empty() && f->size && canReplaceItself(); }
+    /// Once for each version, and never in the middle of a song.
+    void updateQuietly() {
+        if (!installsItself() || updating || (playing.current && playing.current->playing) || !canUpdate() || updates.release()->version == tried || setting(L"LastUpdate") == wide(updates.release()->version)) return;      // the setup has had its turn, so it would only go round in circles
+        tried = updates.release()->version; update(false);
+    }
+    void update(bool asked) {
+        if (updating || !updates.release()) return;
+        std::string page = Updates::page(updates.release()->version); if (!canUpdate()) { if (asked) visit(page); return; }
+        updating = true; installUpdate(*updates.release(), home, [this, asked, page](const std::string& e) {
+            updating = false; if (!asked) return;
+            if (MessageBoxW(nullptr, wide(e + "\n\nOpen the download page instead?").c_str(), L"Spindle couldn’t update itself", MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND) == IDYES) visit(page);
+        });
+    }
     LyricsFollower::World world() {
         LyricsFollower::World w; w.now = seconds; w.sleep = [this] { cancel(alarm); }; w.quiet = [this] { media.quiet(); };
         w.wake = [this](double s, std::function<void()> f) { cancel(alarm); alarm = later(std::max(1, int(s * 1000)), [this, f = std::move(f)] { alarm = 0; f(); }, 40); };
@@ -85,7 +103,7 @@ private:
     void openMenu() {
         if (menu.isOpen()) { menu.close(); return; }
         if (menu.justClosed()) return;
-        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); s.update = updates.available().value_or("");
+        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.bars = desktop->showBars(); s.updating = updating; s.installs = canUpdate(); s.offersAutomatic = updates.isOn() && canReplaceItself(); s.automatic = installsItself(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); s.update = updates.available().value_or("");
         for (size_t i = 0; i < s.rooms.size(); i++) { s.pictures.push_back(readPicture(s.rooms[i].folder + "/room.jpg", 480)); if (s.rooms[i].id == desktop->room) s.room = int(i); }
         NOTIFYICONIDENTIFIER id{}; id.cbSize = sizeof id; id.hWnd = mainWindow; id.uID = 1; RECT r;
         if (FAILED(Shell_NotifyIconGetRect(&id, &r))) { POINT p; GetCursorPos(&p); r = {p.x, p.y, p.x + 1, p.y + 1}; }
@@ -96,8 +114,10 @@ private:
         case Item::room: desktop->choose(desktop->rooms[size_t(n)]); break;
         case Item::battery: desktop->setSpinOnBattery(!desktop->spinOnBattery()); break;
         case Item::lyrics: desktop->setShowLyrics(!desktop->showLyrics()); break;
+        case Item::bars: desktop->setShowBars(!desktop->showBars()); break;
         case Item::login: setOpensAtLogin(!opensAtLogin()); break;
-        case Item::update: if (updates.available()) visit(Updates::page(*updates.available())); break;
+        case Item::update: update(true); break;
+        case Item::automatic: setSetting(L"InstallUpdates", installsItself() ? L"0" : L"1"); updateQuietly(); break;
         case Item::checking: setSetting(L"CheckForUpdates", updates.isOn() ? L"0" : L"1"); updates.turn(!updates.isOn()); break;
         case Item::visible: desktop->shown() ? desktop->hide() : desktop->show(); break;
         case Item::quit: PostQuitMessage(0); break;

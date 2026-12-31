@@ -31,12 +31,12 @@ struct Theme {
     static Theme make(bool dark, Colour accent);
 };
 
-enum class Item { update, song, room, battery, lyrics, login, checking, visible, quit };
+enum class Item { update, song, room, battery, lyrics, bars, login, checking, automatic, visible, quit };
 struct MenuRow { Item item; int index; RectF box; };      // in 96 dpi units
 struct MenuLayout {
     static constexpr float width = 296;
     float height = 0; std::vector<MenuRow> rows; std::vector<float> lines;
-    explicit MenuLayout(int rooms, bool update = false);
+    explicit MenuLayout(int rooms, bool update = false, bool automatic = false);
     /// Where the arrow keys go from a row. -1 is nowhere yet.
     enum class Key { up, down, left, right };
     int move(int from, Key k) const;
@@ -44,8 +44,9 @@ struct MenuLayout {
 struct MenuState {
     std::optional<Track> track; Picture cover;
     std::vector<Room> rooms; std::vector<Picture> pictures; int room = 0;
-    bool battery = false, lyrics = false, missing = false, login = false, checking = true, shown = true;      // missing: this song has no timed words
+    bool battery = false, lyrics = false, bars = false, missing = false, login = false, checking = true, automatic = false, shown = true;      // missing: this song has no timed words
     std::string update;       // the newer version, if there is one
+    bool updating = false, installs = false, offersAutomatic = false;       // installs: picking it updates right here, not on a web page
     int hot = -1, down = -1; bool keys = false;       // keys: show where the keyboard is
     std::string title() const, artist() const;
     std::string label(const MenuRow& r) const;

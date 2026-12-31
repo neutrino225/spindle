@@ -8,6 +8,7 @@ public struct PowerPolicy: Equatable, Sendable {
     }
     /// A soft change from one line of a song to the next, rather than a plain swap.
     public var mayFade: Bool { pluggedIn && !lowPower && !reduceMotion }
+    /// The bars on the display move only while the record does.
     public var mayMove: Bool { isPlaying && isVisible && displayAwake && !lowPower && !reduceMotion && (pluggedIn || spinOnBattery || !resting) }
 }
 

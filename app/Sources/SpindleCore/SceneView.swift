@@ -8,6 +8,8 @@ import simd
     let scene = CALayer(), now = CALayer(), pile = CALayer(), display = CALayer(), arm = CALayer(), labelPlane = CALayer(), label = CALayer(), fixed = CALayer()
     /// The misted glass, if the room has any; the spot lit or wiped all over; and the words that decide how much of it shows.
     let mist = CALayer(), lit = CALayer(), words = CALayer()
+    /// The end of the display with every dot lit, and the small picture that says which of them show.
+    let glow = CALayer(), dots = CALayer()
     private let assets: SceneAssets
     private var playing = false, armPath = [0], armStart = 0.0
     private(set) var spin = Spin.still
@@ -25,7 +27,15 @@ import simd
         labelPlane.anchorPoint = .zero; labelPlane.bounds = CGRect(x: 0, y: 0, width: 256, height: 256)
         labelPlane.transform = CATransform3DConcat(CATransform3DMakeScale(1 / 256, 1 / 256, 1), CATransform3D(Homography(quad: assets.quad("label"))))
         label.frame = labelPlane.bounds; labelPlane.addSublayer(label)
-        for l in covers.map(\.0) + [mist, lit, arm, labelPlane, fixed] { scene.addSublayer(l) }
+        for l in covers.map(\.0) + [glow, mist, lit, arm, labelPlane, fixed] { scene.addSublayer(l) }
+        if assets.has(.display) {
+            let all = Homography(quad: assets.quad("display")), r = assets.rect("display"), mask = CALayer(), n = Double(SongDisplay.columns), x0 = Double(SongDisplay.bars) / n, x1 = Double(SongDisplay.bars + Levels.width) / n
+            let corners = [(x0, 0.0), (x1, 0), (x1, 1), (x0, 1)].map { c in let p = all.m * SIMD3(c.0, c.1, 1); return SIMD2(p.x / p.z, p.y / p.z) }
+            let xs = corners.map(\.x), ys = corners.map(\.y), box = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!).insetBy(dx: -1, dy: -1).integral.intersection(r)
+            glow.frame = box; glow.isHidden = true; mask.frame = glow.bounds; mask.addSublayer(dots); glow.mask = mask
+            dots.anchorPoint = .zero; dots.bounds = CGRect(x: 0, y: 0, width: Levels.width, height: Levels.height); dots.magnificationFilter = .nearest
+            dots.transform = CATransform3DConcat(CATransform3DMakeScale(1 / Double(Levels.width), 1 / Double(Levels.height), 1), CATransform3D(Homography(quad: corners.map { $0 - SIMD2(box.minX, box.minY) })))
+        }
         if let p = assets.lyrics {
             let r = assets.rect("lyrics"), page = CGRect(x: 0, y: 0, width: p.page[0], height: p.page[1]), shape = CALayer()
             for l in [mist, lit] { l.frame = r; l.opacity = 0 }
@@ -46,6 +56,22 @@ import simd
     /// Leaves whatever is nil as it was.
     public func show(now n: CGImage? = nil, label l: CGImage? = nil, pile p: CGImage? = nil, display d: CGImage? = nil, animated: Bool) {
         for (layer, image) in [(now, n), (label, l), (pile, p), (display, d)] { if let image { set(layer, image, fade: animated) } }
+    }
+
+    public var hasDisplay: Bool { assets.has(.display) }
+    public var isReadyForBars: Bool { glow.contents != nil }
+    /// The display lit all over, from the compositor. Nil puts the bars away.
+    public func light(_ whole: CGImage?) {
+        let r = assets.has(.display) ? assets.rect("display") : .zero, b = glow.frame
+        still { glow.contents = whole?.cropping(to: CGRect(x: b.minX - r.minX, y: r.maxY - b.maxY, width: b.width, height: b.height)); if whole == nil { glow.isHidden = true; dots.contents = nil } }
+    }
+    /// Which dots of the bars are lit, top row first. Nothing else is drawn again.
+    public func bars(_ on: [Bool]) {
+        guard glow.contents != nil, on.count == Levels.width * Levels.height else { return }
+        let any = on.contains(true), b = Data(on.flatMap { [0, 0, 0, $0 ? 255 : 0] as [UInt8] })
+        let i = !any ? nil : CGDataProvider(data: b as CFData).flatMap { CGImage(width: Levels.width, height: Levels.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Levels.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: .init(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: $0, decode: nil, shouldInterpolate: false, intent: .defaultIntent) }
+        still { dots.contents = i; glow.isHidden = !any }
     }
 
     public var hasLyrics: Bool { assets.lyrics != nil }

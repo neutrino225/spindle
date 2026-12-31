@@ -55,7 +55,7 @@ int wmain(int n, wchar_t** v) {
         for (bool dark : {false, true}) for (bool empty : {false, true}) for (bool newer : {false, true}) {
             MenuState t = s; if (empty) { t.track.reset(); t.lyrics = t.missing = true; } else if (!newer) t.hot = 4;
             if (newer) t.update = "1.2.0";
-            MenuLayout l(int(s.rooms.size()), newer);
+            MenuLayout l(int(s.rooms.size()), newer, true);
             ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + (newer ? "-update" : "") + ".png");
         }
         Image icons(4 * 280, 2 * 280);      // the icon by the clock, eight times as large, on both taskbars, without and with the dot

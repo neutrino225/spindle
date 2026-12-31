@@ -101,7 +101,7 @@ std::string uninstall(const Progress& tell) {
     tell(0.8f);
     DeleteFileW(shortcut().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, entry); RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Spindle");
     RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"Spindle"); RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", L"Spindle");
-    std::wstring data = known(FOLDERID_LocalAppData) + L"\\Spindle"; DeleteFileW((data + L"\\pile.png").c_str()); DeleteFileW((data + L"\\pile.png.new").c_str()); RemoveDirectoryW(data.c_str());
+    std::wstring data = known(FOLDERID_LocalAppData) + L"\\Spindle"; DeleteFileW((data + L"\\pile.png").c_str()); DeleteFileW((data + L"\\pile.png.new").c_str()); DeleteFileW((data + L"\\Spindle-Update.exe").c_str()); RemoveDirectoryW(data.c_str());
     tell(1); return "";
 }
 

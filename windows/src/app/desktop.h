@@ -1,4 +1,5 @@
 #pragma once
+#include "ear.h"
 #include "media.h"
 #include "stage.h"
 
@@ -20,6 +21,8 @@ public:
     void setSpinOnBattery(bool on);
     bool showLyrics() const { return wantLyrics; }
     void setShowLyrics(bool on);
+    bool showBars() const { return wantBars; }
+    void setShowBars(bool on);
     LyricsFollower lyrics;
     std::optional<Track> track() const { return covers.track; }
     Picture cover() const { return covers.art; }
@@ -31,9 +34,10 @@ private:
     HWND hwnd = nullptr, parent = nullptr; HMONITOR monitor = nullptr; RECT area{};
     std::shared_ptr<Graphics> graphics; Com<IDCompositionTarget> target; std::shared_ptr<Stage> stage;
     CoverKeeper covers; PowerPolicy policy; SpinCue cue; std::string pileFile; Strand disk;
-    bool isShown = false, asleep = false, locked = false, drawing = false, sceneSeen = true, wordsSeen = true, wantLyrics = false, closing = false;
+    bool isShown = false, asleep = false, locked = false, drawing = false, sceneSeen = true, wordsSeen = true, wantLyrics = false, wantBars = false, closing = false;
     Picture lit; int line = 0; std::shared_ptr<const std::vector<RECT>> icons;       // kept only while a song has words
     unsigned waiting = 0; bool waitingAnimated = false; int opening = 0, attempts = 0;
+    Ear ear; Player player = Player::spotify;
     UINT_PTR restTimer = 0, rebuildTimer = 0, lookTimer = 0; std::vector<HPOWERNOTIFY> power; HWINEVENTHOOK hooks[4] = {}, hookedWindow = nullptr; DWORD hookedThread = 0;
     void rebuild();
     void rebuildSoon(int ms);

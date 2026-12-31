@@ -49,7 +49,7 @@ Theme Theme::make(bool d, Colour accent) {
             {v, v, v, d ? 0.36f : 0.30f}, {v, v, v, d ? 0.08f : 0.06f}, {v, v, v, d ? 0.06f : 0.04f}, {v, v, v, d ? 0.04f : 0.025f}, {v, v, v, d ? 0.09f : 0.08f}, accent};
 }
 
-MenuLayout::MenuLayout(int n, bool update) {
+MenuLayout::MenuLayout(int n, bool update, bool automatic) {
     const float side = 12, gap = 6; float y = 4;
     auto line = [&] { lines.push_back(y + 4); y += 9; };
     auto row = [&](Item i, float h = 34) { rows.push_back({i, 0, {4, y, width - 8, h}}); y += h; };
@@ -60,7 +60,8 @@ MenuLayout::MenuLayout(int n, bool update) {
         for (int i = 0; i < n; i++) rows.push_back({Item::room, i, {side + (i % 3) * (w + gap), y + 2 + (i / 3) * (h + gap), w, h}});
         y += 2 + ((n + 2) / 3) * (h + gap);
     }
-    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::login); row(Item::checking); line(); row(Item::visible); row(Item::quit); height = y + 4;
+    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::bars); row(Item::login); row(Item::checking); if (automatic) row(Item::automatic);
+    line(); row(Item::visible); row(Item::quit); height = y + 4;
 }
 int MenuLayout::move(int from, Key k) const {
     std::vector<int> stops; for (int i = 0; i < int(rows.size()); i++) if (rows[i].item != Item::song) stops.push_back(i);
@@ -78,20 +79,22 @@ std::string MenuState::title() const { return !track ? "Nothing playing" : track
 std::string MenuState::artist() const { return track ? track->artist : "Try Spotify or Apple Music"; }
 std::string MenuState::label(const MenuRow& r) const {
     switch (r.item) {
-    case Item::update: return "Update to Spindle " + update + "…";
+    case Item::update: return (updating ? "Updating to Spindle " : "Update to Spindle ") + update + (updating || !installs ? "…" : "");
     case Item::song: return artist().empty() ? title() : title() + ", " + artist();
     case Item::room: return rooms[r.index].title();
     case Item::battery: return "Keep Spinning on Battery";
     case Item::lyrics: return "Show Lyrics";
+    case Item::bars: return "Show Visualizer";
     case Item::login: return "Open at Login";
     case Item::checking: return "Check for Updates";
+    case Item::automatic: return "Install Updates Automatically";
     case Item::visible: return shown ? "Hide Spindle" : "Show Spindle";
     default: return "Quit Spindle";
     }
 }
 
 std::string MenuState::lyricsNote() const { return missing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net"; }
-bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::login ? login : r.item == Item::checking && checking; }
+bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::bars ? bars : r.item == Item::login ? login : r.item == Item::automatic ? automatic : r.item == Item::checking && checking; }
 
 Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k, const Text& text) {
     Image im(int(std::lround(MenuLayout::width * k)), int(std::lround(l.height * k))); Canvas c(im); c.fill(t.back);
