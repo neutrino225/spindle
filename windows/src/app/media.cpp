@@ -32,8 +32,9 @@ struct Timeline : IInspectable {      // lengths and moments in ten-millionths o
 struct Session : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE get_SourceAppUserModelId(HSTRING*) = 0; virtual HRESULT STDMETHODCALLTYPE TryGetMediaPropertiesAsync(Operation**) = 0;
     virtual HRESULT STDMETHODCALLTYPE GetTimelineProperties(Timeline**) = 0; virtual HRESULT STDMETHODCALLTYPE GetPlaybackInfo(Playing**) = 0;
-    // Play, pause and the like. Spindle never touches them; they only hold their places.
-    virtual void STDMETHODCALLTYPE u4() = 0; virtual void STDMETHODCALLTYPE u5() = 0; virtual void STDMETHODCALLTYPE u6() = 0; virtual void STDMETHODCALLTYPE u7() = 0; virtual void STDMETHODCALLTYPE u8() = 0;
+    virtual HRESULT STDMETHODCALLTYPE TryPlayAsync(Operation**) = 0; virtual HRESULT STDMETHODCALLTYPE TryPauseAsync(Operation**) = 0;
+    // Stop, skip and the like. Spindle never touches them; they only hold their places.
+    virtual void STDMETHODCALLTYPE u6() = 0; virtual void STDMETHODCALLTYPE u7() = 0; virtual void STDMETHODCALLTYPE u8() = 0;
     virtual void STDMETHODCALLTYPE u9() = 0; virtual void STDMETHODCALLTYPE u10() = 0; virtual void STDMETHODCALLTYPE u11() = 0; virtual void STDMETHODCALLTYPE u12() = 0; virtual void STDMETHODCALLTYPE u13() = 0;
     virtual void STDMETHODCALLTYPE u14() = 0; virtual void STDMETHODCALLTYPE u15() = 0; virtual void STDMETHODCALLTYPE u16() = 0; virtual void STDMETHODCALLTYPE u17() = 0; virtual void STDMETHODCALLTYPE u18() = 0;
     virtual HRESULT STDMETHODCALLTYPE add_TimelinePropertiesChanged(IUnknown*, INT64*) = 0; virtual HRESULT STDMETHODCALLTYPE remove_TimelinePropertiesChanged(INT64) = 0;
@@ -177,6 +178,12 @@ void Media::point(Player who, std::function<void(std::optional<PlayPoint>)> done
     });
 }
 void Media::quiet() { if (in) in->strand.run([i = in] { i->listening = false; for (auto& o : i->all) o->hush(); }); }
+void Media::play(Player who, bool on) {
+    if (in) in->strand.run([i = in, who, on] {
+        std::shared_ptr<Inside::One> best; for (auto& o : i->all) if (o->player == who && (!best || (o->playing && !best->playing))) best = o;
+        Com<Operation> op; HRESULT hr = !best ? E_FAIL : on ? best->session->TryPlayAsync(op.put()) : best->session->TryPauseAsync(op.put()); note("needle: told the player to %s (%08lx)", on ? "play" : "pause", (unsigned long)hr);
+    });
+}
 void Media::artwork(const PlayerState& s, std::function<void(Picture)> done) {
     if (!in) { post([done] { done(nullptr); }); return; }
     in->covers.run([i = in, s, done] {

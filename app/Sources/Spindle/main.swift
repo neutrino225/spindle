@@ -20,6 +20,7 @@ import SpindleCore
         watcher.onChange = { [weak self] in guard let self else { return }; isPlaying = $0?.isPlaying ?? false; desktop.music($0); updateQuietly() }
         watcher.onWord = { [weak self] in self?.desktop.lyrics.follow($0, at: $1) }
         watcher.onGranted = { [weak self] in self?.desktop.retryCover() }
+        let link = watcher.link; desktop.onNeedle = { p, on in (try? await link.play(p, on)) != nil }
         watcher.start()
     }
     // MARK: updating
@@ -81,6 +82,7 @@ import SpindleCore
             i.toolTip = "Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length."
             if #available(macOS 14.4, *) { i.subtitle = desktop.showLyrics && desktop.lyrics.isMissing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net" }
         }
+        add("Needle Drop Sound", #selector(needleSound), on: desktop.needleSound); m.items.last!.toolTip = "A soft crackle when the needle lands. Click the needle on your desktop to play or pause."
         if desktop.hasBars {
             add("Show Visualizer", #selector(bars), on: desktop.showBars); let i = m.items.last!
             i.toolTip = "Bars on the display that move with the music, while the record turns. Spindle listens only to Spotify or Apple Music, and never keeps the sound."
@@ -97,6 +99,7 @@ import SpindleCore
     @objc private func spinning() { desktop.spinOnBattery.toggle() }
     @objc private func lyrics() { desktop.showLyrics.toggle() }
     @objc private func bars() { desktop.showBars.toggle() }
+    @objc private func needleSound() { desktop.needleSound.toggle() }
     @objc private func hearing() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!) }
     @objc private func update() {
         guard let f = updates.found else { return }

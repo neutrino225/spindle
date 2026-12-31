@@ -1,9 +1,10 @@
-**Little bars that dance to your music, and updates in one click.**
+**You can now drop the needle yourself.**
 
-- **Visualizer:** choose **Show Visualizer** in the menu and ten small bars move with the song at the end of the display. It's off until you turn it on, and the sound is never kept or sent. On a Mac it needs macOS 14.4 or later, and your Mac will ask you to allow it.
-- **Updates in one click:** from now on, when a new version is out, Spindle's menu downloads it, checks it and opens it again. Or turn on **Install Updates Automatically** and it does that by itself once the music stops.
+- **Click the needle:** click the arm on your desktop and it lifts, and Spotify or Apple Music pauses. Click it again and it lands, and the music plays on. It only takes clicks where you can see it, so your apps are never in the way.
+- **Needle Drop Sound:** turn it on in the menu to hear a soft crackle as the needle lands. It's off until you ask for it.
+- Neither does any work until the needle moves.
 
-You need to install this version yourself one last time, because older ones can only tell you about it.
+**Already have 1.4.0?** Open Spindle's menu and click the update. On a Mac, macOS may ask you to allow Spotify or Apple Music again.
 
 **On Mac: download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 

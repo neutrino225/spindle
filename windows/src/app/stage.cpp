@@ -78,6 +78,7 @@ Rect Stage::moving() const {
     return onDisplay(x0, y0, x1, y1);
 }
 Rect Stage::wordsPlace() const { Box b = assets->box("lyrics"); return onDisplay(b.x, b.y, b.x + b.w, b.y + b.h); }
+Rect Stage::armPlace() const { Box b = assets->box("arm"); return onDisplay(b.x, b.y, b.x + b.w, b.y + b.h); }
 Box Stage::toScene(const Rect& r) const {
     double k = std::max(double(width) / assets->width, double(height) / assets->height), ox = (width - assets->width * k) / 2, oy = (height - assets->height * k) / 2; int x = int(std::floor((r.x0 - ox) / k)), y = int(std::floor((r.y0 - oy) / k));
     return {x, y, int(std::ceil((r.x1 - ox) / k)) - x, int(std::ceil((r.y1 - oy) / k)) - y};

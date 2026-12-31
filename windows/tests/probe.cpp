@@ -14,6 +14,7 @@
 #include "../src/app/menu.h"
 #include "../src/app/pictures.h"
 #include "../src/app/web.h"
+#include "../src/core/needle.h"
 #include "../src/core/updates.h"
 #include "../src/core/songdisplay.h"
 #include "../src/core/whole.h"
@@ -68,6 +69,17 @@ int wmain(int n, wchar_t** v) {
     }
     if (what == L"library") { auto r = askLibrary("/api/get?track_name=Spindle%20test%20no%20such%20song&artist_name=Nobody%20at%20all&duration=1"); printf("lrclib.net: %d, %d letters\n", r.status, int(r.body.size())); return r.status != 404; }
     if (what == L"github") { auto r = askGitHub(Updates::path); printf("api.github.com: %d, %d letters, newer than 0.0.1: %s, than 99.0.0: %s\n", r.status, int(r.body.size()), Updates::newer("0.0.1", r.body).value_or("none").c_str(), Updates::newer("99.0.0", r.body).value_or("none").c_str()); return r.status != 200; }
+    if (what == L"needle" && n > 3) {       // needle ROOM up|down: where the arm can be clicked, then a real click on its head
+        HWND w = nullptr; EnumWindows([](HWND t, LPARAM p) -> BOOL { HWND c = FindWindowExW(t, nullptr, L"SpindleNeedle", nullptr); if (c) *reinterpret_cast<HWND*>(p) = c; return !c; }, LPARAM(&w));
+        RECT r{}; if (!w || !GetWindowRect(w, &r)) { printf("no needle\n"); return 1; }
+        auto s = NeedleShape::make(narrow(v[2]), !lstrcmpW(v[3], L"down"), r.right - r.left, r.bottom - r.top); if (!s) return 1;
+        auto ours = [&](int x, int y) { return WindowFromPoint({r.left + x, r.top + y}) == w; }; int in = 0, caught = 0, out = 0, wrong = 0;
+        for (int y = 2; y < r.bottom - r.top; y += 5) for (int x = 2; x < r.right - r.left; x += 5) { if (s->holds(x, y)) { in++; caught += ours(x, y); } else { out++; wrong += ours(x, y); } }
+        int x = int(s->x1), y = int(s->y1); bool open = ours(x, y); printf("needle %ldx%ld: %d of %d points on the arm, %d of %d beside it, head %s\n", r.right - r.left, r.bottom - r.top, caught, in, wrong, out, open ? "free" : "covered"); fflush(stdout);
+        if (!open) return 2;
+        SetCursorPos(r.left + x, r.top + y); INPUT i[2]{}; i[0].type = i[1].type = INPUT_MOUSE; i[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN; i[1].mi.dwFlags = MOUSEEVENTF_LEFTUP; bool sent = SendInput(2, i, sizeof(INPUT)) == 2; Sleep(200); SetCursorPos(5, 5);
+        return !(sent && caught * 10 >= in * 9 && wrong * 50 <= out);
+    }
     if (what == L"icons") { for (auto& all : {desktopIcons(), taskbars()}) { for (RECT r : all) printf("%ld,%ld %ldx%ld  ", r.left, r.top, r.right - r.left, r.bottom - r.top); printf("| "); } printf("\n"); return 0; }
     if (what == L"words" && n > 4) {
         std::string out = narrow(v[2]); bool ok = true; auto read = [](const std::string& p) { return readPicture(p); }; auto cover = readPicture(narrow(v[4]), 720); LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f);

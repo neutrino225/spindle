@@ -28,6 +28,9 @@ int main() {
     HWND w = CreateWindowExW(0, L"STATIC", L"player", WS_OVERLAPPED, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr);      // never shown
     SystemMediaTransportControls c{nullptr}; auto make = get_activation_factory<SystemMediaTransportControls, ISystemMediaTransportControlsInterop>();
     check_hresult(make->GetForWindow(w, guid_of<SystemMediaTransportControls>(), put_abi(c)));
+    c.ButtonPressed([](SystemMediaTransportControls const& me, SystemMediaTransportControlsButtonPressedEventArgs const& e) {
+        if (e.Button() == SystemMediaTransportControlsButton::Play) me.PlaybackStatus(MediaPlaybackStatus::Playing); else if (e.Button() == SystemMediaTransportControlsButton::Pause) me.PlaybackStatus(MediaPlaybackStatus::Paused);
+    });
     c.IsPlayEnabled(true); c.IsPauseEnabled(true); c.IsEnabled(true); DWORD main = GetCurrentThreadId();
     std::thread([c, main] {
         init_apartment(); std::string line;

@@ -39,6 +39,7 @@ public:
         PWSTR local = nullptr; std::string support = here; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) support = narrow(local) + "\\Spindle";
         CoTaskMemFree(local); CreateDirectoryW(wide(support).c_str(), nullptr);
         desktop = std::make_unique<Desktop>(here + "/Scenes", support, [this](const PlayerState& s, CoverKeeper::Done d) { media.artwork(s, std::move(d)); }, world());
+        desktop->onNeedle = [this](Player p, bool on) { media.play(p, on); };
         media.onPoint = [this](Player who, const std::optional<PlayPoint>& p) { if (!playing.current || playing.current->player != who) return; if (p) desktop->lyrics.moved(*p); else desktop->lyrics.follow(playing.current); };
         menu.onPick = [this](Item i, int n) { picked(i, n); }; media.onState = [this](const PlayerState& s) { playing.apply(s); desktop->music(*playing.current); desktop->retryCover(); updateQuietly(); };
         updates.onChange = [this] { note("newer version: %s", updates.available().value_or("none").c_str()); icon(NIM_MODIFY); updateQuietly(); };
@@ -103,7 +104,7 @@ private:
     void openMenu() {
         if (menu.isOpen()) { menu.close(); return; }
         if (menu.justClosed()) return;
-        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.bars = desktop->showBars(); s.updating = updating; s.installs = canUpdate(); s.offersAutomatic = updates.isOn() && canReplaceItself(); s.automatic = installsItself(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); s.update = updates.available().value_or("");
+        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.bars = desktop->showBars(); s.needle = desktop->needleSound(); s.updating = updating; s.installs = canUpdate(); s.offersAutomatic = updates.isOn() && canReplaceItself(); s.automatic = installsItself(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); s.update = updates.available().value_or("");
         for (size_t i = 0; i < s.rooms.size(); i++) { s.pictures.push_back(readPicture(s.rooms[i].folder + "/room.jpg", 480)); if (s.rooms[i].id == desktop->room) s.room = int(i); }
         NOTIFYICONIDENTIFIER id{}; id.cbSize = sizeof id; id.hWnd = mainWindow; id.uID = 1; RECT r;
         if (FAILED(Shell_NotifyIconGetRect(&id, &r))) { POINT p; GetCursorPos(&p); r = {p.x, p.y, p.x + 1, p.y + 1}; }
@@ -115,6 +116,7 @@ private:
         case Item::battery: desktop->setSpinOnBattery(!desktop->spinOnBattery()); break;
         case Item::lyrics: desktop->setShowLyrics(!desktop->showLyrics()); break;
         case Item::bars: desktop->setShowBars(!desktop->showBars()); break;
+        case Item::needle: desktop->setNeedleSound(!desktop->needleSound()); break;
         case Item::login: setOpensAtLogin(!opensAtLogin()); break;
         case Item::update: update(true); break;
         case Item::automatic: setSetting(L"InstallUpdates", installsItself() ? L"0" : L"1"); updateQuietly(); break;

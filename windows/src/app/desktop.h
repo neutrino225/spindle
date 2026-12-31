@@ -1,6 +1,7 @@
 #pragma once
 #include "ear.h"
 #include "media.h"
+#include "crackle.h"
 #include "stage.h"
 
 namespace spindle {
@@ -23,6 +24,10 @@ public:
     void setShowLyrics(bool on);
     bool showBars() const { return wantBars; }
     void setShowBars(bool on);
+    bool needleSound() const { return wantNeedleSound; }
+    void setNeedleSound(bool on);
+    /// Tells the player to play or to pause, after a click on the needle.
+    std::function<void(Player, bool)> onNeedle;
     LyricsFollower lyrics;
     std::optional<Track> track() const { return covers.track; }
     Picture cover() const { return covers.art; }
@@ -37,7 +42,12 @@ private:
     bool isShown = false, asleep = false, locked = false, drawing = false, sceneSeen = true, wordsSeen = true, wantLyrics = false, wantBars = false, closing = false;
     Picture lit; int line = 0; std::shared_ptr<const std::vector<RECT>> icons;       // kept only while a song has words
     unsigned waiting = 0; bool waitingAnimated = false; int opening = 0, attempts = 0;
-    Ear ear; Player player = Player::spotify;
+    Ear ear; Player player = Player::spotify; bool hasPlayer = false;
+    NeedleState needle; NeedleButton button; HWND holder = nullptr; std::string shownRoom; bool wantNeedleSound = false; double opened = 0; UINT_PTR dropTimer = 0, patience = 0;
+    void touchNeedle();
+    void land(bool byHand);
+    void tell(bool on);
+    void placeNeedle();
     UINT_PTR restTimer = 0, rebuildTimer = 0, lookTimer = 0; std::vector<HPOWERNOTIFY> power; HWINEVENTHOOK hooks[4] = {}, hookedWindow = nullptr; DWORD hookedThread = 0;
     void rebuild();
     void rebuildSoon(int ms);

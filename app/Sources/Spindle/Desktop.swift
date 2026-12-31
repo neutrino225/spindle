@@ -7,7 +7,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
 
 /// One window per display, kept in step with the music and the power rules.
 @MainActor final class Desktop {
-    private struct Screen { let window: NSWindow, view: SceneView, pixels: CGSize, redraw: Redrawer }
+    private struct Screen { let window: NSWindow, view: SceneView, pixels: CGSize, redraw: Redrawer, needle: NeedleButton, room: String }
     private struct Pictures: @unchecked Sendable { var now, label, pile, display, lit: CGImage? }
     private var screens: [UInt32: Screen] = [:], retired: [NSWindow] = [], tokens: [(NotificationCenter, NSObjectProtocol)] = []
     let scenes: [SceneChoice]
@@ -31,6 +31,13 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     var hearsNothing: Bool { visualizer.hearsNothing }
     private let visualizer = Visualizer()
     private var player: Player?
+
+    /// The arm can be clicked, and may be heard landing.
+    private var needle = NeedleState(), drop: Task<Void, Never>?, opened = CACurrentMediaTime()
+    private let crackle = Crackle()
+    /// Tells the player to play or to pause.
+    var onNeedle: ((Player, Bool) async -> Bool)?
+    var needleSound = UserDefaults.standard.bool(forKey: "needleSound") { didSet { UserDefaults.standard.set(needleSound, forKey: "needleSound"); if needleSound { crackle.play() } else { crackle.stop() } } }
 
     let lyrics: LyricsFollower
     /// Off until the user asks for it, because it tells a website which songs are played.
@@ -81,20 +88,23 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         policy.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled; policy.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     func show() { isShown = true; rebuild() }
-    func hide() { isShown = false; for s in screens.values { s.window.close() }; screens = [:]; retire(); refresh(animated: false) }
+    func hide() { isShown = false; drop?.cancel(); crackle.stop(); if needle.asked != nil { needle.giveUp(); policy.isPlaying = needle.isDown }      // hidden before the music began
+        for s in screens.values { close(s) }; screens = [:]; retire(); refresh(animated: false) }
 
     /// Opens the new scene behind the scenes and takes the old one away once it is ready, so the wallpaper never flashes through.
     func choose(_ s: SceneChoice) {
         guard s != scene else { return }
         UserDefaults.standard.set(s.id, forKey: "scene"); scene = s
         guard isShown else { return }
-        retired += screens.values.map(\.window); screens = [:]; rebuild()
+        for s in screens.values { s.needle.close() }; retired += screens.values.map(\.window); screens = [:]; rebuild()
         if screens.isEmpty { retire() }
     }
     private func retire() { for w in retired { w.close() }; retired = [] }
 
     func music(_ s: PlayerState?) {
-        policy.isPlaying = s?.isPlaying ?? false; player = s?.player
+        let t = CACurrentMediaTime(), began = needle.player(isPlaying: s?.isPlaying ?? false, at: t)
+        policy.isPlaying = needle.isDown; player = s?.player
+        if began, t - opened > 4 { land(then: nil) } else if !needle.isDown { drop?.cancel(); crackle.stop() }
         if cue.starts(s) {
             policy.resting = false; rest?.cancel()
             rest = Task { [weak self] in   // one wake-up, then nothing until the next song
@@ -105,6 +115,33 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         refresh(animated: true)
         if let s { covers.follow(s) }
     }
+    /// The arm was clicked: up it goes and the music stops, or it lands, crackles, and the music starts.
+    func touchNeedle() {
+        guard let p = player, p.isRunning else { return log.notice("needle: no player") }
+        let move = needle.touch(); log.notice("needle: \(String(describing: move), privacy: .public)"); policy.isPlaying = needle.isDown; drop?.cancel()
+        switch move {
+        case .none: return
+        case .drop: policy.resting = false; land(then: p)
+        case .lift(let pause): crackle.stop(); if pause { tell(p, false) }
+        }
+        refresh(animated: true)
+    }
+    private func land(then p: Player?) {
+        drop?.cancel(); let wait = policy.reduceMotion || !screens.values.contains { $0.window.occlusionState.contains(.visible) } ? 0 : SceneView.landing
+        drop = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(wait))) != nil, let self else { return }
+            if needleSound, policy.displayAwake { crackle.play(); if p != nil { guard (try? await Task.sleep(for: .seconds(1.25))) != nil else { return } } }
+            if let p { needle.toldToPlay(); tell(p, true) }
+        }
+    }
+    private func tell(_ p: Player, _ on: Bool) {
+        Task { [weak self] in
+            let ok = await self?.onNeedle?(p, on) ?? false; if ok { try? await Task.sleep(for: .seconds(4)) }      // it says so itself once it has
+            guard let self, needle.asked == on else { return }
+            log.notice("needle: the player did not listen"); needle.giveUp(); policy.isPlaying = needle.isDown; if !needle.isDown { crackle.stop() }; refresh(animated: true)
+        }
+    }
+    private func close(_ s: Screen) { s.needle.close(); s.window.close() }
     var song: (track: Track?, cover: CGImage?) { (covers.track, covers.art) }
     func retryCover() { covers.retry() }
 
@@ -112,12 +149,12 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         guard isShown else { return }
         var found: [UInt32: NSScreen] = [:]
         for s in NSScreen.screens { if let n = s.deviceDescription[.init("NSScreenNumber")] as? NSNumber { found[n.uint32Value] = s } }
-        for (id, s) in found { if let old = screens[id], old.pixels != s.pixels { old.window.close(); screens[id] = nil } }
+        for (id, s) in found { if let old = screens[id], old.pixels != s.pixels { close(old); screens[id] = nil } }
         let use = chooseDisplay(found.map { Display(id: $0, isBuiltIn: CGDisplayIsBuiltin($0) != 0, isMain: CGDisplayIsMain($0) != 0, pixels: Int($1.pixels.width * $1.pixels.height)) })
         found = found.filter { $0.key == use }
         looked = -.infinity
         let plan = windowPlan(existing: Set(screens.keys), connected: Set(found.keys))
-        for id in plan.remove { screens[id]?.window.close(); screens[id] = nil }
+        for id in plan.remove { if let s = screens[id] { close(s) }; screens[id] = nil }
         for id in plan.add {
             do { screens[id] = try open(found[id]!) } catch { NSLog("Spindle: cannot open scene: \(error)") }
         }
@@ -140,10 +177,10 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             guard let self, let p = await compose(c, parts, lit: showBars && view?.isReadyForBars == false), let view, let w, screens.values.contains(where: { $0.view === view }) else { return }
             if let l = p.lit, showBars { view.light(l) }
             view.show(now: p.now, label: p.label, pile: p.pile, display: p.display, animated: animated && w.occlusionState.contains(.visible))
-            if !w.isVisible { w.orderFrontRegardless() }
+            if !w.isVisible { w.orderFrontRegardless(); placeNeedles() }
             retire()
             CATransaction.flush(); malloc_zone_pressure_relief(nil, 0)   // hand working memory back
-        })
+        }, needle: NeedleButton { [weak self] in self?.touchNeedle() }, room: scene.id)
     }
 
     /// Builds the pictures off the main thread, always from the latest covers.
@@ -170,7 +207,12 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             log.notice("display \(id) visible \(p.isVisible) playing \(p.isPlaying) moving \(p.mayMove) plugged in \(p.pluggedIn)")
             s.view.update(playing: p.isPlaying, moving: p.mayMove, animated: animated && p.isVisible && p.displayAwake && !p.reduceMotion)
         }
-        visualizer.follow(showBars && moves ? player : nil)
+        placeNeedles(); visualizer.follow(showBars && moves ? player : nil)
+    }
+    private func placeNeedles() {
+        for s in screens.values where s.window.isVisible {
+            s.view.layoutSubtreeIfNeeded(); let r = s.view.armPlace, f = s.window.frame; s.needle.place(room: s.room, down: needle.isDown, over: NSRect(x: f.minX + r.minX, y: f.minY + r.minY, width: r.width, height: r.height))
+        }
     }
     /// macOS tells any app where windows are, though not what is in them. Widgets lie just above the desktop icons.
     private func lookForWidgets() {
@@ -178,7 +220,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         looked = CACurrentMediaTime()
         let icons = Int(CGWindowLevelForKey(.desktopIconWindow)), all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
         let found = all.compactMap { w -> CGRect? in
-            guard let level = w[kCGWindowLayer] as? Int, level > icons, level < 0, let b = w[kCGWindowBounds] as? NSDictionary else { return nil }
+            guard w[kCGWindowOwnerPID] as? Int32 != getpid(), let level = w[kCGWindowLayer] as? Int, level > icons, level < 0, let b = w[kCGWindowBounds] as? NSDictionary else { return nil }
             return CGRect(dictionaryRepresentation: b)
         }
         let top = NSScreen.screens.first?.frame.maxY ?? 0       // window positions count down from the top of the first display

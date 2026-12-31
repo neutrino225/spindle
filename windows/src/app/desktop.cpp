@@ -16,7 +16,8 @@ static const GUID displayState{0x6FE69556, 0x704A, 0x47A0, {0x8F, 0x24, 0xC2, 0x
 // MARK: finding the place behind the icons
 
 /// Where the window goes: inside `parent`, directly behind `icons` if that is set.
-struct Place { HWND parent = nullptr, icons = nullptr; bool raised = false; };
+/// `holder` is the window the icons are in.
+struct Place { HWND parent = nullptr, icons = nullptr, holder = nullptr; bool raised = false; };
 
 /// Explorer has two layouts. Since Windows 11 24H2 the icons and the wallpaper are both layers inside Progman, and we go between them.
 /// Before that, a message makes Explorer put the icons in one window and leave a second, WorkerW, behind it for us.
@@ -25,9 +26,9 @@ static Place findPlace() {
     auto raised = [&] { return (GetWindowLongPtrW(progman, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP) != 0; };
     auto find = [&] {
         p = {}; HWND icons = FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr);
-        if (raised()) { if (icons) p = {progman, icons, true}; return; }
+        if (raised()) { if (icons) p = {progman, icons, progman, true}; return; }
         if (icons) return;                       // not split yet: nothing sits behind the icons
-        for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"WorkerW", nullptr));) if (FindWindowExW(w, nullptr, L"SHELLDLL_DefView", nullptr)) { p.parent = FindWindowExW(nullptr, w, L"WorkerW", nullptr); return; }
+        for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"WorkerW", nullptr));) if (FindWindowExW(w, nullptr, L"SHELLDLL_DefView", nullptr)) { p.parent = FindWindowExW(nullptr, w, L"WorkerW", nullptr); p.holder = w; return; }
     };
     find();
     if (p.raised ? !FindWindowExW(progman, nullptr, L"WorkerW", nullptr) : !p.parent) {
@@ -67,7 +68,7 @@ static HMONITOR chooseMonitor(RECT& area) {
 Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world)
     : rooms(Room::available(scenes)), lyrics(std::move(world)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png") {
     self = this; const Room* r = Room::pick(narrow(setting(L"Room").c_str()), rooms); if (r) room = r->id;
-    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; wantBars = setting(L"ShowVisualizer") == L"1"; ear.onDots = [this](const std::vector<bool>& on) { if (stage) stage->bars(on); }; lyrics.onChange = [this] { drawLine(true); };
+    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; wantBars = setting(L"ShowVisualizer") == L"1"; wantNeedleSound = setting(L"NeedleSound") == L"1"; opened = seconds(); button.onClick = [this] { touchNeedle(); }; ear.onDots = [this](const std::vector<bool>& on) { if (stage) stage->bars(on); }; lyrics.onChange = [this] { drawLine(true); };
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = className; RegisterClassW(&c);
     covers.onChange = [this](unsigned parts) {
         if (parts & Parts::pile) disk.run([p = covers.pile, f = pileFile] { if (p) savePicture(*p, f); });
@@ -79,7 +80,7 @@ Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKee
 }
 Desktop::~Desktop() {
     hide(); for (auto h : power) UnregisterPowerSettingNotification(h);
-    WTSUnRegisterSessionNotification(mainWindow); cancel(restTimer); self = nullptr;
+    WTSUnRegisterSessionNotification(mainWindow); cancel(restTimer); cancel(patience); self = nullptr;
 }
 void Desktop::readSettings() { BOOL on = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0); policy.reduceMotion = !on; }
 void Desktop::setSpinOnBattery(bool on) { policy.spinOnBattery = on; setSetting(L"SpinOnBattery", on ? L"1" : L"0"); refresh(true); }
@@ -99,7 +100,8 @@ static void drawDisplay(const Compositor& c, const SceneAssets& a, const std::op
 void Desktop::show() { isShown = true; attempts = 0; rebuild(); }
 void Desktop::hide() { isShown = false; cancel(rebuildTimer); close(); }
 void Desktop::close() {
-    watch(false); cancel(lookTimer); opening++; line++; lit.reset(); ear.follow({}); stage.reset(); target.reset(); lyrics.show(false);
+    watch(false); cancel(lookTimer); stopCrackle(); if (dropTimer && needle.waitingFor()) { needle.giveUp(); policy.playing = needle.down(); } cancel(dropTimer);      // hidden before the music began
+    button.close(); holder = nullptr; opening++; line++; lit.reset(); ear.follow({}); stage.reset(); target.reset(); lyrics.show(false);
     if (graphics) graphics->dcomp->Commit();
     if (hwnd) { closing = true; DestroyWindow(hwnd); closing = false; hwnd = nullptr; }
     graphics.reset(); parent = nullptr; monitor = nullptr;
@@ -122,7 +124,7 @@ void Desktop::rebuild() {
         HRESULT hr = graphics->dcomp->CreateTargetForHwnd(hwnd, FALSE, target.put()); if (FAILED(hr)) { note("no target: %08lx", (unsigned long)hr); close(); return; }
     }
     SetWindowPos(hwnd, p.raised ? p.icons : HWND_TOP, at.x, at.y, w, h, SWP_NOACTIVATE);       // behind the icons; before 24H2 they are in a window of their own
-    monitor = m; area = r; attempts = 0; note("window %dx%d, %s desktop", w, h, p.raised ? "layered" : "classic");
+    holder = p.holder; monitor = m; area = r; attempts = 0; note("window %dx%d, %s desktop", w, h, p.raised ? "layered" : "classic");
     if (resized || !stage) open(); else refresh(false);
 }
 
@@ -131,15 +133,15 @@ void Desktop::open() {
     const Room* r = Room::pick(room, rooms); if (!r || !hwnd) return;
     int mine = ++opening, w = area.right - area.left, h = area.bottom - area.top;
     auto art = covers.art, old = covers.pile; auto track = covers.track; bool bars = wantBars;
-    background([this, mine, w, h, folder = r->folder, art, old, track, bars] {
+    background([this, mine, w, h, id = r->id, folder = r->folder, art, old, track, bars] {
         auto p = RoomPictures::read(folder, w, h); auto s = std::make_shared<Patches>();
         if (p) { Compositor c(p->assets); s->now = c.patch(Slot::now, art.get()); s->label = c.label(art.get()); s->pile = c.patch(Slot::pile, old.get()); drawDisplay(c, *p->assets, track, bars, bars, *s); }
-        post([this, mine, w, h, p, s, art, old, track, bars] {
+        post([this, mine, w, h, id, p, s, art, old, track, bars] {
             if (mine != opening || !hwnd) return;
             if (!p) { note("cannot read the room"); return; }
             auto next = std::make_shared<Stage>(graphics, p->assets);
             if (!next->build(*p, w, h)) { note("cannot build the room"); rebuildSoon(2000); return; }
-            next->show(*s, false); stage = next; line++; lit.reset(); look(); target->SetRoot(stage->root()); refresh(false); HRESULT hr = graphics->dcomp->Commit();
+            next->show(*s, false); stage = next; shownRoom = id; line++; lit.reset(); look(); target->SetRoot(stage->root()); refresh(false); HRESULT hr = graphics->dcomp->Commit();
             if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_SHOWNA);
             note("room %s shown at %dx%d (%08lx)", p->assets->folder.c_str(), w, h, (unsigned long)hr);
             unsigned changed = (art != covers.art ? unsigned(Parts::cover) : 0) | (old != covers.pile ? unsigned(Parts::pile) : 0) | (track != covers.track || bars != wantBars ? unsigned(Parts::display) : 0);
@@ -153,13 +155,43 @@ void Desktop::open() {
 void Desktop::choose(const Room& r) { if (r.id == room) return; room = r.id; setSetting(L"Room", wide(room)); if (isShown) open(); }
 
 void Desktop::music(const PlayerState& s) {
-    policy.playing = s.playing; player = s.player;
+    bool began = needle.player(s.playing, seconds()); policy.playing = needle.down(); player = s.player; hasPlayer = s.track.has_value(); if (!needle.waitingFor()) cancel(patience);
+    if (began && seconds() - opened > 4) land(false); else if (!needle.down()) { cancel(dropTimer); stopCrackle(); }
     if (cue.starts(s)) {
         policy.resting = false; cancel(restTimer);       // one wake-up, then nothing until the next song
         restTimer = later(10000, [this] { restTimer = 0; policy.resting = true; refresh(true); });
     }
     note("music: %s, %s", s.track ? s.track->title.c_str() : "-", s.playing ? "playing" : "paused");
     look(); lyrics.follow(s); refresh(true); covers.follow(s);
+}
+
+// MARK: the needle
+
+void Desktop::setNeedleSound(bool on) { wantNeedleSound = on; setSetting(L"NeedleSound", on ? L"1" : L"0"); on ? playCrackle() : stopCrackle(); }
+void Desktop::placeNeedle() {
+    if (!stage || !holder) return;
+    Rect r = stage->armPlace(); button.place(holder, shownRoom, needle.down(), {area.left + r.x0, area.top + r.y0, area.left + r.x1, area.top + r.y1});
+}
+/// The arm was clicked: up it goes and the music stops, or it lands, crackles, and the music starts.
+void Desktop::touchNeedle() {
+    if (!hasPlayer) { note("needle: no player"); return; }
+    auto m = needle.touch(); note("needle: %s", m == NeedleState::Move::drop ? "drop" : m == NeedleState::Move::lift ? "lift" : "lift and pause"); policy.playing = needle.down(); cancel(dropTimer); cancel(patience);
+    if (m == NeedleState::Move::drop) { policy.resting = false; look(); land(true); } else { stopCrackle(); if (m == NeedleState::Move::liftAndPause) tell(false); }
+    refresh(true);
+}
+void Desktop::land(bool byHand) {
+    cancel(dropTimer); bool moves = stage && policy.visible && !policy.reduceMotion;
+    dropTimer = later(moves ? int(ArmMove::step * 1000) * (ArmMove::last + 1) : 1, [this, byHand] {
+        dropTimer = 0; bool sound = wantNeedleSound && !asleep && !locked; if (sound) playCrackle();
+        if (byHand) dropTimer = later(sound ? 1250 : 1, [this] { dropTimer = 0; needle.toldToPlay(); tell(true); });
+    });
+}
+void Desktop::tell(bool on) {
+    if (onNeedle) onNeedle(player, on);
+    cancel(patience); patience = later(5000, [this, on] {        // it says so itself once it has
+        patience = 0; if (needle.waitingFor() != on) return;
+        note("needle: the player did not listen"); needle.giveUp(); policy.playing = needle.down(); if (!needle.down()) stopCrackle(); refresh(true);
+    });
 }
 
 // MARK: drawing
@@ -205,7 +237,7 @@ void Desktop::refresh(bool animated) {
     watch(policy.playing && policy.displayAwake);
     note("playing %d visible %d awake %d saver %d still %d resting %d plugged in %d: moving %d", policy.playing, policy.visible, policy.displayAwake, policy.lowPower, policy.reduceMotion, policy.resting, policy.pluggedIn, policy.mayMove());
     ear.follow(wantBars && policy.mayMove() ? std::optional(player) : std::nullopt);
-    stage->update(policy.playing, policy.mayMove(), animated && policy.visible && policy.displayAwake && !policy.reduceMotion);
+    placeNeedle(); stage->update(policy.playing, policy.mayMove(), animated && policy.visible && policy.displayAwake && !policy.reduceMotion);
 }
 
 // MARK: being covered

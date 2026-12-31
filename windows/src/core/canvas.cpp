@@ -60,7 +60,7 @@ MenuLayout::MenuLayout(int n, bool update, bool automatic) {
         for (int i = 0; i < n; i++) rows.push_back({Item::room, i, {side + (i % 3) * (w + gap), y + 2 + (i / 3) * (h + gap), w, h}});
         y += 2 + ((n + 2) / 3) * (h + gap);
     }
-    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::bars); row(Item::login); row(Item::checking); if (automatic) row(Item::automatic);
+    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::needle); row(Item::bars); row(Item::login); row(Item::checking); if (automatic) row(Item::automatic);
     line(); row(Item::visible); row(Item::quit); height = y + 4;
 }
 int MenuLayout::move(int from, Key k) const {
@@ -84,6 +84,7 @@ std::string MenuState::label(const MenuRow& r) const {
     case Item::room: return rooms[r.index].title();
     case Item::battery: return "Keep Spinning on Battery";
     case Item::lyrics: return "Show Lyrics";
+    case Item::needle: return "Needle Drop Sound";
     case Item::bars: return "Show Visualizer";
     case Item::login: return "Open at Login";
     case Item::checking: return "Check for Updates";
@@ -94,7 +95,7 @@ std::string MenuState::label(const MenuRow& r) const {
 }
 
 std::string MenuState::lyricsNote() const { return missing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net"; }
-bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::bars ? bars : r.item == Item::login ? login : r.item == Item::automatic ? automatic : r.item == Item::checking && checking; }
+bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::needle ? needle : r.item == Item::bars ? bars : r.item == Item::login ? login : r.item == Item::automatic ? automatic : r.item == Item::checking && checking; }
 
 Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k, const Text& text) {
     Image im(int(std::lround(MenuLayout::width * k)), int(std::lround(l.height * k))); Canvas c(im); c.fill(t.back);

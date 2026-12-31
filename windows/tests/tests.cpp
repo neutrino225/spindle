@@ -1,4 +1,5 @@
 // Runs everywhere: ./windows/build.sh test
+#include "../src/core/needle.h"
 #include "../src/core/canvas.h"
 #include "../src/core/levels.h"
 #include "../src/core/lyrics.h"
@@ -192,16 +193,30 @@ TEST(menu_saysWhatIsPlaying) {
     CHECK(!s.lyrics); CHECK(s.label({Item::lyrics, 0, {}}) == "Show Lyrics"); CHECK(s.lyricsNote() == "Looks up each song on lrclib.net"); s.missing = true; CHECK(s.lyricsNote() == "No timed lyrics found for this song");
 }
 TEST(menu_keysReachEverythingAndComeBack) {
-    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 11); std::set<int> seen; int at = -1; for (int i = 0; i < 9; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 8 && at == 1);
-    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 10 && l.move(10, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 10);
+    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 12); std::set<int> seen; int at = -1; for (int i = 0; i < 10; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 9 && at == 1);
+    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 11 && l.move(11, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 11);
     for (auto& a : l.rows) for (auto& b : l.rows) if (&a != &b) CHECK(a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h);
 }
 TEST(menu_newerVersionComesFirst) {
     using K = MenuLayout::Key; MenuLayout l(3, true), old(3); CHECK(l.rows[0].item == Item::update && l.rows[1].item == Item::song && l.rows.size() == old.rows.size() + 1 && l.lines.size() == old.lines.size() + 1 && l.height > old.height);
     CHECK(l.lines[0] > l.rows[0].box.y + l.rows[0].box.h && l.lines[0] < l.rows[1].box.y);
-    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 11 && l.move(11, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
+    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 12 && l.move(12, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
     MenuLayout five(5, true); CHECK(five.move(2, K::down) == 5 && five.move(5, K::up) == 2 && five.move(4, K::down) == 7 && five.move(6, K::right) == 2); MenuLayout none(0, true); CHECK(none.move(0, K::down) == 2 && none.move(2, K::up) == 0);
     MenuState s; s.update = "1.2.0"; CHECK(s.label(l.rows[0]) == "Update to Spindle 1.2.0…"); CHECK(s.checking && s.label({Item::checking, 0, {}}) == "Check for Updates" && s.isChecked({Item::checking, 0, {}})); s.checking = false; CHECK(!s.isChecked({Item::checking, 0, {}}) && !s.isChecked(l.rows[0]) && !s.isChecked({Item::quit, 0, {}}));
+}
+TEST(needle_canBeClickedWhereItLies) {
+    for (auto room : {"dusk", "gold", "rain"}) {
+        auto up = NeedleShape::make(room, false, 400, 260), down = NeedleShape::make(room, true, 400, 260); CHECK(up && down); if (!up || !down) continue;
+        CHECK(up->holds(up->x1, up->y1) && down->holds(down->x1, down->y1) && up->holds(up->x0, up->y0)); CHECK(!up->holds(down->x1, down->y1) && !down->holds(up->x1, up->y1) && !up->holds(5, 5) && !down->holds(395, 255));
+    }
+    CHECK(!NeedleShape::make("attic", true, 10, 10));
+}
+TEST(needle_agreesWithThePlayer) {
+    using M = NeedleState::Move; NeedleState n; CHECK(n.touch() == M::drop && n.down()); CHECK(!n.player(false, 1) && n.down()); n.toldToPlay(); CHECK(!n.player(true, 5) && n.down() && !n.waitingFor());
+    CHECK(n.touch() == M::liftAndPause && !n.down()); CHECK(!n.player(true, 6) && !n.down()); CHECK(!n.player(false, 7) && !n.waitingFor());
+    NeedleState b; b.touch(); CHECK(b.touch() == M::lift && !b.down() && !b.waitingFor()); b.touch(); b.toldToPlay(); CHECK(b.touch() == M::liftAndPause);
+    NeedleState c; c.touch(); c.toldToPlay(); c.giveUp(); CHECK(!c.down()); c.player(true, 9); c.touch(); c.giveUp(); CHECK(c.down());
+    NeedleState d; CHECK(d.player(true, 10)); CHECK(!d.player(true, 20)); d.player(false, 30); CHECK(!d.player(true, 30.4)); d.player(false, 40); CHECK(d.player(true, 45));
 }
 TEST(menu_offersToInstallUpdates) {
     using K = MenuLayout::Key; MenuLayout l(3, true, true), old(3, true); CHECK(l.rows.size() == old.rows.size() + 1 && l.height > old.height); std::set<int> seen; int at = -1; for (int i = 0; i < 20; i++) seen.insert(at = l.move(at, K::down)); CHECK(seen.size() == l.rows.size() - 3);      // all but the song and two of the three rooms

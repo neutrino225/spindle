@@ -120,6 +120,11 @@ import simd
         }
     }
 
+    /// Where the arm's pictures are, in this view.
+    public var armPlace: CGRect { scene.convert(assets.rect("arm"), to: layer) }
+    /// How long the arm takes to reach the record.
+    public static let landing = 12 * armStep
+
     /// Which picture of the arm is showing, so a quick pause turns it back from there.
     private func armIndex(at t: Double) -> Int { armPath[min(armPath.count - 1, max(0, Int((t - armStart) / Self.armStep + 1e-6)))] }
     private static let armStep = 0.075

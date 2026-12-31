@@ -33,16 +33,17 @@ void Menu::open(MenuState s, const RECT& icon) {
     scale = float(GetDpiForWindow(hwnd)) / 96; int w = int(std::lround(MenuLayout::width * scale)), h = int(std::lround(layout->height * scale));
     frame(); DWORD round = 2; DwmSetWindowAttribute(hwnd, 33, &round, sizeof round);     // dark frame; round corners on Windows 11
     for (int n = 0; n < int(layout->rows.size()); n++) {
-        const MenuRow& r = layout->rows[n]; bool song = r.item == Item::song; DWORD kind = r.item == Item::room ? BS_RADIOBUTTON : r.item == Item::battery || r.item == Item::lyrics || r.item == Item::bars || r.item == Item::login || r.item == Item::checking || r.item == Item::automatic ? BS_CHECKBOX : BS_PUSHBUTTON;
+        const MenuRow& r = layout->rows[n]; bool song = r.item == Item::song; DWORD kind = r.item == Item::room ? BS_RADIOBUTTON : r.item == Item::battery || r.item == Item::lyrics || r.item == Item::needle || r.item == Item::bars || r.item == Item::login || r.item == Item::checking || r.item == Item::automatic ? BS_CHECKBOX : BS_PUSHBUTTON;
         int x0 = int(std::lround(r.box.x * scale)), y0 = int(std::lround(r.box.y * scale)), x1 = int(std::lround((r.box.x + r.box.w) * scale)), y1 = int(std::lround((r.box.y + r.box.h) * scale));
         HWND c = CreateWindowExW(0, song ? L"STATIC" : L"BUTTON", wide(state.label(r) + (r.item == Item::lyrics ? ". " + state.lyricsNote() : "")).c_str(), WS_CHILD | WS_VISIBLE | (song ? SS_NOPREFIX : WS_TABSTOP | kind), x0, y0, x1 - x0, y1 - y0, hwnd, HMENU(INT_PTR(n + 1)), GetModuleHandleW(nullptr), nullptr);
         if (state.isChecked(r)) SendMessageW(c, BM_SETCHECK, BST_CHECKED, 0);
         SetWindowSubclass(c, rowProc, UINT_PTR(n), DWORD_PTR(this)); rows.push_back(c);
-        if (r.item == Item::lyrics || r.item == Item::bars || r.item == Item::checking || r.item == Item::automatic) if (HWND tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr)) {
+        if (r.item == Item::lyrics || r.item == Item::needle || r.item == Item::bars || r.item == Item::checking || r.item == Item::automatic) if (HWND tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr)) {
             static wchar_t words[] = L"Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length.", version[] = L"Asks GitHub about once a day if there is a new version. It is told nothing about you or your music.",
                 sound[] = L"Bars on the display that move with the music while the record turns. Spindle listens to Spotify or Apple Music, or on older versions of Windows to whatever the PC is playing. The sound is never kept or sent.",
+                crackle[] = L"A soft crackle when the needle lands. Click the needle on your desktop to play or pause.",
                 install[] = L"New versions go in by themselves, once the music stops."; if (theme.dark) SetWindowTheme(tip, L"DarkMode_Explorer", nullptr);
-            TTTOOLINFOW i{}; i.cbSize = sizeof i; i.uFlags = TTF_IDISHWND | TTF_SUBCLASS; i.hwnd = hwnd; i.uId = UINT_PTR(c); i.lpszText = r.item == Item::lyrics ? words : r.item == Item::bars ? sound : r.item == Item::automatic ? install : version; SendMessageW(tip, TTM_ADDTOOLW, 0, LPARAM(&i)); SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, int(260 * scale)); SendMessageW(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 15000);
+            TTTOOLINFOW i{}; i.cbSize = sizeof i; i.uFlags = TTF_IDISHWND | TTF_SUBCLASS; i.hwnd = hwnd; i.uId = UINT_PTR(c); i.lpszText = r.item == Item::lyrics ? words : r.item == Item::needle ? crackle : r.item == Item::bars ? sound : r.item == Item::automatic ? install : version; SendMessageW(tip, TTM_ADDTOOLW, 0, LPARAM(&i)); SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, int(260 * scale)); SendMessageW(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 15000);
         }
     }
     picture = paintMenu(*layout, state, theme, scale);

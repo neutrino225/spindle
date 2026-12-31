@@ -41,6 +41,7 @@ public:
     /// Where the moving parts are, in the window.
     Rect moving() const;
     Rect wordsPlace() const;
+    Rect armPlace() const;
     /// Takes a place on the display to the scene's own pixels, from its top left.
     Box toScene(const Rect& r) const;
     /// Shows one line of a song. Without one the place stays ready but bare, and once `ready` is false it is put away. `fog` is needed only the first time.

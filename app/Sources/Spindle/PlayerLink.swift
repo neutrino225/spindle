@@ -39,6 +39,11 @@ final class PlayerLink: Sendable {
             if let n = reply.paramDescriptor(forKeyword: code("errn"))?.int32Value, n != 0 { if n == -1743 { throw Failure.denied }; return nil }   // no such value
             return reply.paramDescriptor(forKeyword: code("----"))
         }
+        /// Play or pause, as each player calls it.
+        func tell(_ suite: String, _ word: String) throws {
+            let e = NSAppleEventDescriptor(eventClass: code(suite), eventID: code(word), targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+            do { _ = try e.sendEvent(options: [.waitForReply, .neverInteract], timeout: 10) } catch { let n = (error as NSError).code; throw n == -1743 ? Failure.denied : .failed(n) }
+        }
         func text(_ path: String...) throws -> String { path.count == 1 ? try get(path[0])?.stringValue ?? "" : try get(path[0], path[1])?.stringValue ?? "" }
         private func specifier(_ want: String, form: String, _ data: NSAppleEventDescriptor, in container: NSAppleEventDescriptor) -> NSAppleEventDescriptor {
             let r = NSAppleEventDescriptor.record()
@@ -59,6 +64,9 @@ final class PlayerLink: Sendable {
             }
         }
     }
+
+    /// Only ever because the user clicked the needle.
+    func play(_ p: Player, _ on: Bool) async throws { try await ask(p) { try $0.tell(p == .spotify ? "spfy" : "hook", on ? "Play" : "Paus") } }
 
     /// Where the player is in this song. Nil if it has moved on to another.
     func point(_ s: PlayerState) async -> PlayPoint? {

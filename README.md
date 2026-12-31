@@ -41,6 +41,12 @@ You need an Apple silicon Mac with macOS 14 or later.
 
 **On Windows (beta):** you need 64-bit Windows 10 (1809 or later) or 11. Open [Spindle-Setup.exe](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe). If Windows warns you about an unknown app, click **More info**, then **Run anyway**.
 
+## The needle
+
+Click the arm on your desktop to lift it, and Spotify or Apple Music pauses. Click it again and it lands, and the music plays on. It only takes clicks where you can see it, under all your windows. On a Mac, a desktop icon lying right on the arm can't be clicked there, so move it aside.
+
+Turn on **Needle Drop Sound** in the menu to hear a soft crackle as it lands. If you press play in your music app instead, the crackle lies quietly over the start of the song.
+
 ## Visualizer
 
 Turn on **Show Visualizer** in the menu and ten small bars move with the music at the end of the turntable's display. It's off until you ask for it, and moves only while the record turns. On a Mac it needs macOS 14.4 or later and listens only to Spotify or Apple Music. Older versions of Windows can't pick out one app, so there it measures everything the PC plays. The sound is never kept or sent.

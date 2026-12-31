@@ -24,7 +24,8 @@ function Asked($text) { if (Test-Path $asked) { @(Get-Content $asked | Select-St
 function Song($title, $cover, $at, $end = 200) { Tell "play $title|Nobody|$Art\$cover.jpg"; Tell "at $at $end" }
 function Pick($key) { Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 $key; Start-Sleep 1; Send SpindleMenu 0x100 0x1B; Start-Sleep 1 }
 function Looks { if (Test-Path $looks) { @(Get-Content $looks | Select-String -SimpleMatch 'GET').Count } else { 0 } }
-function Lyrics-Menu($picture) { Menu-Up 7 $picture }
+function Lyrics-Menu($picture) { Menu-Up 8 $picture }
+function Click-Needle($room, $arm, $want = 0) { & $probe needle $room $arm; $r = $LASTEXITCODE; Expect "the arm in $room, $arm, $(if ($want) { 'cannot be clicked through a window' } else { 'takes the click' })" { $r -eq $want } 0 }
 function Menu-Up($steps, $picture) {       # opens the menu, goes up so many rows from the end and presses that one
     Send Spindle 0x8002 0 0x400; Start-Sleep 1; foreach ($i in 1..$steps) { Send SpindleMenu 0x100 0x26; Start-Sleep -Milliseconds 150 }; if ($picture) { Shot $picture }; Send SpindleMenu 0x100 0x0D; Start-Sleep 1
 }
@@ -75,6 +76,15 @@ try {
     $n = Lines; Tell 'pause'; Expect 'the arm lifts on pause' { Logged 'arm up in 12 pictures' $n }; Expect 'the record stops' { Logged 'record stopping' $n }; Start-Sleep 3; Shot '7-paused'
     $n = Lines; Stop-Process -Name explorer -Force; Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
     Expect 'it comes back after the desktop restarts' { Logged 'shown at' $n } 60; Start-Sleep 3; Shot '8-after-restart'
+
+    '--- the needle'
+    Measure-App 'paused'; Menu-Up 7 'needle-menu'; Expect 'its sound is switched on' { (Get-ItemProperty 'HKCU:\Software\Spindle').NeedleSound -eq '1' } 3
+    foreach ($r in @(@(0x31, 'gold'), @(0x32, 'rain'), @(0x33, 'dusk'))) {
+        Pick $r[0]; Start-Sleep 3; $n = Lines; Click-Needle $r[1] 'up'; Expect 'the arm goes down' { Logged 'arm down' $n }; Expect 'the needle lands' { Logged 'needle: landing' $n } 3; Expect 'then the music starts' { Logged ', playing' $n } 5; Start-Sleep 1; Shot "needle-$($r[1])"
+        $n = Lines; Click-Needle $r[1] 'down'; Expect 'the arm lifts' { Logged 'arm up' $n } 3; Expect 'and the music stops' { Logged ', paused' $n } 5; Start-Sleep 2
+    }
+    $n = Lines; Tell 'resume'; Expect 'the needle is heard when the player starts by itself' { Logged 'needle: landing' $n } 5; Start-Sleep 2; Measure-App 'playing, needle on'; Expect 'the player was never ignored' { -not (Logged 'did not listen') } 0
+    Start-Process notepad -WindowStyle Maximized; Start-Sleep 3; $n = Lines; Click-Needle 'dusk' 'down' 2; Start-Sleep 1; Expect 'and nothing happens' { -not (Logged 'needle:' $n) } 0; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Tell 'pause'; Start-Sleep 2; Pick 0x31
 
     '--- a newer version'
     Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -match 'Spindle\.exe$' } | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }      # beside the clock, not behind the arrow

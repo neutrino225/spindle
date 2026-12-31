@@ -12,6 +12,8 @@ public:
     /// Finds out where this player is in its song, and from then on says so through `onPoint` whenever the player does. Nothing if there is no telling.
     void point(Player p, std::function<void(std::optional<PlayPoint>)> done);
     void quiet();
+    /// Plays or pauses, only ever because the user clicked the needle.
+    void play(Player p, bool on);
     std::function<void(Player, const std::optional<PlayPoint>&)> onPoint;
     struct Inside;
 private:

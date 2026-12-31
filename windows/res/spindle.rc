@@ -3,6 +3,7 @@
 #define FILE_TITLE "Spindle Setup"
 #else
 #define FILE_TITLE "Spindle"
+1 WAVE "needle.wav"
 #endif
 1 ICON "spindle.ico"
 1 RT_MANIFEST "spindle.manifest"
