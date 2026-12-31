@@ -1,7 +1,9 @@
 #include "desktop.h"
+#include "library.h"
 #include "menu.h"
 #include "pictures.h"
 #include <objbase.h>
+#include <algorithm>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <wtsapi32.h>
@@ -34,7 +36,8 @@ public:
         std::string here = narrow(exePath().c_str()); here = here.substr(0, here.find_last_of("\\/"));
         PWSTR local = nullptr; std::string support = here; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) support = narrow(local) + "\\Spindle";
         CoTaskMemFree(local); CreateDirectoryW(wide(support).c_str(), nullptr);
-        desktop = std::make_unique<Desktop>(here + "/Scenes", support, [this](const PlayerState& s, CoverKeeper::Done d) { media.artwork(s, std::move(d)); });
+        desktop = std::make_unique<Desktop>(here + "/Scenes", support, [this](const PlayerState& s, CoverKeeper::Done d) { media.artwork(s, std::move(d)); }, world());
+        media.onPoint = [this](Player who, const std::optional<PlayPoint>& p) { if (!playing.current || playing.current->player != who) return; if (p) desktop->lyrics.moved(*p); else desktop->lyrics.follow(playing.current); };
         menu.onPick = [this](Item i, int n) { picked(i, n); }; media.onState = [this](const PlayerState& s) { playing.apply(s); desktop->music(*playing.current); desktop->retryCover(); };
         icon(NIM_ADD); desktop->show(); media.start();
 
@@ -42,8 +45,15 @@ public:
         icon(NIM_DELETE); menu.close(); desktop->hide(); ExitProcess(0);
     }
 private:
-    std::unique_ptr<Desktop> desktop; Media media; NowPlaying playing; Menu menu; UINT taskbar = 0, again = 0; HICON image = nullptr;
+    std::unique_ptr<Desktop> desktop; Media media; NowPlaying playing; Menu menu; UINT taskbar = 0, again = 0; UINT_PTR alarm = 0; HICON image = nullptr;
 
+    LyricsFollower::World world() {
+        LyricsFollower::World w; w.now = seconds; w.sleep = [this] { cancel(alarm); }; w.quiet = [this] { media.quiet(); };
+        w.wake = [this](double s, std::function<void()> f) { cancel(alarm); alarm = later(std::max(1, int(s * 1000)), [this, f = std::move(f)] { alarm = 0; f(); }, 40); };
+        w.ask = [this](const PlayerState& s, auto done) { media.point(s.player, std::move(done)); };
+        w.look = [](const Track& t, std::optional<double> length, std::function<void(library::Found)> done) { background([t, length, done] { auto f = library::look(t, length, askLibrary); note("lyrics looked up: %s", f.failed ? "no answer" : f.lyrics ? "found" : "not there"); post([done, f] { done(f); }); }); };
+        return w;
+    }
     void icon(DWORD what) {
         NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = mainWindow; n.uID = 1;
         if (what != NIM_DELETE) {
@@ -59,7 +69,7 @@ private:
     void openMenu() {
         if (menu.isOpen()) { menu.close(); return; }
         if (menu.justClosed()) return;
-        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown();
+        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.missing = s.lyrics && desktop->lyrics.isMissing();
         for (size_t i = 0; i < s.rooms.size(); i++) { s.pictures.push_back(readPicture(s.rooms[i].folder + "/room.jpg", 480)); if (s.rooms[i].id == desktop->room) s.room = int(i); }
         NOTIFYICONIDENTIFIER id{}; id.cbSize = sizeof id; id.hWnd = mainWindow; id.uID = 1; RECT r;
         if (FAILED(Shell_NotifyIconGetRect(&id, &r))) { POINT p; GetCursorPos(&p); r = {p.x, p.y, p.x + 1, p.y + 1}; }
@@ -69,6 +79,7 @@ private:
         switch (i) {
         case Item::room: desktop->choose(desktop->rooms[size_t(n)]); break;
         case Item::battery: desktop->setSpinOnBattery(!desktop->spinOnBattery()); break;
+        case Item::lyrics: desktop->setShowLyrics(!desktop->showLyrics()); break;
         case Item::login: setOpensAtLogin(!opensAtLogin()); break;
         case Item::visible: desktop->shown() ? desktop->hide() : desktop->show(); break;
         case Item::quit: PostQuitMessage(0); break;

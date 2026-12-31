@@ -38,6 +38,11 @@ public:
     void update(bool playing, bool moving, bool animated);
     /// Where the moving parts are, in the window.
     Rect moving() const;
+    Rect wordsPlace() const;
+    /// Takes a place on the display to the scene's own pixels, from its top left.
+    Box toScene(const Rect& r) const;
+    /// Shows one line of a song. Without one the place stays ready but bare, and once `ready` is false it is put away. `fog` is needed only the first time.
+    void lyrics(const Picture& line, const Picture& fog, bool ready, bool animated);
     IDCompositionVisual* root() const { return top.get(); }
     const std::shared_ptr<const SceneAssets> assets;
 private:
@@ -45,14 +50,18 @@ private:
     struct Slot { Visual box, picture, coming; Com<IDCompositionSurface> next; };
     std::shared_ptr<Graphics> g;
     Visual top, plane, turner, armBox, armPicture;
-    Slot now, pile, display, label;
+    Slot now, pile, display, label, words;
+    Visual mist; double mistFrom = 0, mistTo = 0, mistStart = 0, mistOver = 0; bool misted = false;
     Com<IDCompositionRotateTransform> turn;
     Com<IDCompositionSurface> strip;       // all twelve pictures of the arm, only while it moves
     Motion motion; bool wantPlaying = false, wantMoving = false, wantAnimated = false, reading = false;
-    int width = 0, height = 0; UINT_PTR fadeTimer = 0, armTimer = 0;
+    int width = 0, height = 0; UINT_PTR fadeTimer = 0, armTimer = 0, wordsTimer = 0, mistTimer = 0;
     Visual add(IDCompositionVisual* to, IDCompositionVisual* above, float x, float y);
     void put(Slot& s, const Picture& p, bool opaque, bool fade);
     void finishFades();
+    void finishWords();
+    bool fade(IDCompositionVisual* v, double from, double to, double over, double t);
+    Rect onDisplay(int x0, int y0, int x1, int y1) const;
     void step();
     void settle();
     void playTurn(double t);

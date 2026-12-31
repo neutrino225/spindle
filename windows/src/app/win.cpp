@@ -23,9 +23,9 @@ void post(std::function<void()> f) {
     if (!PostMessageW(mainWindow, WM_RUN, 0, LPARAM(p))) delete p;
 }
 static std::map<UINT_PTR, std::function<void()>>& timers() { static std::map<UINT_PTR, std::function<void()>> t; return t; }
-UINT_PTR later(int ms, std::function<void()> f) {
+UINT_PTR later(int ms, std::function<void()> f, int slack) {
     static UINT_PTR next = 100; UINT_PTR id = ++next; timers()[id] = std::move(f);
-    SetCoalescableTimer(mainWindow, id, UINT(ms), nullptr, ms < 1000 ? 32 : 500); return id;
+    SetCoalescableTimer(mainWindow, id, UINT(ms), nullptr, ULONG(slack ? slack : ms < 1000 ? 32 : 500)); return id;
 }
 void cancel(UINT_PTR& id) { if (id) { KillTimer(mainWindow, id); timers().erase(id); id = 0; } }
 bool runPosted(const MSG& m) {

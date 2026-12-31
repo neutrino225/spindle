@@ -42,8 +42,8 @@ std::string narrow(const wchar_t* s, int n = -1);
 
 /// Runs on the main thread, soon. Safe from any thread, and dropped once the app is closing.
 void post(std::function<void()> f);
-/// Runs once on the main thread after a while. Nothing wakes in between.
-UINT_PTR later(int ms, std::function<void()> f);
+/// Runs once on the main thread after a while. Nothing wakes in between. `slack` is how late it may be, in thousandths of a second.
+UINT_PTR later(int ms, std::function<void()> f, int slack = 0);
 void cancel(UINT_PTR& id);
 /// Runs on one of Windows' own worker threads, which go away when idle.
 void background(std::function<void()> f);

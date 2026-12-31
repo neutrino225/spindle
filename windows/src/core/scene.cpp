@@ -60,6 +60,12 @@ std::shared_ptr<const SceneAssets> SceneAssets::open(const std::string& folder) 
         if (b.x < 0 || b.y < 0 || b.w <= 0 || b.h <= 0 || b.x + b.w > a->width || b.y + b.h > a->height) return nullptr;
         a->rects[k] = b;
     }
+    if (auto* l = j.get("lyrics"); l && a->rects.count("lyrics") && a->quads.count("lyrics")) {
+        auto area = [](const Json* v) { return v && v->list.size() == 4 ? std::optional(LyricsPage::Area{v->list[0].number, v->list[1].number, v->list[2].number, v->list[3].number}) : std::nullopt; };
+        auto n = [&](const char* k) { auto* v = l->get(k); return v ? v->number : 0; }; auto *page = l->get("page"); auto first = area(l->get("area")); LyricsPage p;
+        if (page && page->list.size() == 2 && first) { p.w = page->list[0].number; p.h = page->list[1].number; p.stretch = n("stretch"); p.finger = l->word("ink") == "finger"; p.area = *first; p.spare = area(l->get("spare")); p.letters = n("letters"); }
+        if (p.w >= 1 && p.h >= 1 && p.w < 1e4 && p.h < 1e4 && p.stretch > 0 && p.letters > 0) a->lyrics = p;
+    }
     a->look = Mapped(folder + "/look.f16");
     if (!ok || a->width <= 0 || a->height <= 0 || !a->quads.count("label") || !a->rects.count("label") || !a->rects.count("arm") || a->look.size() != 48 * 48 * 48 * 8) return nullptr;
     return a;

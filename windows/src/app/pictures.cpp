@@ -83,6 +83,30 @@ void drawSmooth(Image& on, const std::string& s) {
         DrawTextW(dc, t.c_str(), int(t.size()), &r, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX | DT_NOCLIP); SelectObject(dc, old); DeleteObject(f);
     });
 }
+Pen lyricsPen(const LyricsPage& p, const std::string& words, const wchar_t* face) {
+    struct Tools { HDC dc = CreateCompatibleDC(nullptr); HFONT f = nullptr; HGDIOBJ old = nullptr; UINT align = TA_BASELINE; ~Tools() { if (old) SelectObject(dc, old); if (f) DeleteObject(f); DeleteDC(dc); } };
+    auto t = std::make_shared<Tools>(); std::wstring w = wide(words);
+    auto use = [&](const wchar_t* name, int weight, double size) { HFONT f = CreateFontW(-int(p.letters * size + 0.5), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, ANTIALIASED_QUALITY, 0, name); HGDIOBJ was = SelectObject(t->dc, f); if (!t->old) t->old = was; if (t->f) DeleteObject(t->f); t->f = f; };
+    if (face) use(face, p.finger ? FW_NORMAL : FW_SEMIBOLD, 1);
+    else if (p.finger) { static const wchar_t* hand = hasFont(L"Ink Free") ? L"Ink Free" : hasFont(L"Segoe Print") ? L"Segoe Print" : L"Segoe Script"; use(hand, FW_NORMAL, 1); }
+    else use(L"Segoe UI Semibold", FW_SEMIBOLD, 1);
+    if (p.finger && !face) {       // a hand that lacks some of these letters writes none of them; Windows finds other scripts for its own font only
+        std::vector<WORD> g(w.size()); bool all = GetGlyphIndicesW(t->dc, w.c_str(), int(w.size()), g.data(), GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR;
+        for (WORD i : g) all &= i != 0xFFFF;
+        if (!all) use(L"Segoe UI", FW_NORMAL, 0.9);
+    }
+    for (wchar_t c : w) if (c >= 0x590 && c < 0x900) { t->align |= TA_RTLREADING; break; } else if (IsCharAlphaW(c)) break;       // the first letter decides which way the line runs
+    SetTextAlign(t->dc, t->align);
+    return {[t](const std::string& s) { std::wstring w = wide(s); SIZE z{}; GetTextExtentPoint32W(t->dc, w.c_str(), int(w.size()), &z); return double(z.cx); },
+            [t](Mask& m, const std::string& s, const std::array<double, 6>& a) {
+                Image i(m.w, m.h); std::wstring w = wide(s);
+                withDC(i, 0, 0, i.w, i.h, [&](HDC dc) {
+                    XFORM x{float(a[0]), float(a[1]), float(a[2]), float(a[3]), float(a[4]), float(a[5])}; HGDIOBJ old = SelectObject(dc, t->f); SetTextColor(dc, RGB(255, 255, 255)); SetTextAlign(dc, t->align);
+                    SetGraphicsMode(dc, GM_ADVANCED); SetWorldTransform(dc, &x); ExtTextOutW(dc, 0, 0, 0, nullptr, w.c_str(), UINT(w.size()), nullptr); SelectObject(dc, old);
+                });
+                for (size_t k = 0; k < m.px.size(); k++) m.px[k] = std::max(m.px[k], i.px[k * 4 + 1]);
+            }};
+}
 void blit(HDC dc, const Image& i, int x, int y, int w, int h) {
     BITMAPINFO b{}; b.bmiHeader = {sizeof(BITMAPINFOHEADER), i.w, -i.h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
     HDC from = CreateCompatibleDC(dc); void* bits = nullptr; HBITMAP m = CreateDIBSection(dc, &b, DIB_RGB_COLORS, &bits, nullptr, 0);

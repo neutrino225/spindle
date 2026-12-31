@@ -1,6 +1,7 @@
 // Runs everywhere: ./windows/build.sh test
 #include "../src/core/canvas.h"
 #include "../src/core/lyrics.h"
+#include "../src/core/lyricsart.h"
 #include "../src/core/motion.h"
 #include "../src/core/music.h"
 #include "../src/core/pack.h"
@@ -159,10 +160,11 @@ TEST(words_lightUpInsideTheWindow) {
 TEST(menu_saysWhatIsPlaying) {
     MenuState s; CHECK(s.title() == "Nothing playing"); s.track = Track{"Harlem", "Bill Withers", "Just As I Am"}; CHECK(s.title() == "Harlem" && s.artist() == "Bill Withers"); s.track->title = ""; CHECK(s.title() == "Just As I Am");
     MenuRow v{Item::visible, 0, {}}; CHECK(s.label(v) == "Hide Spindle"); s.shown = false; CHECK(s.label(v) == "Show Spindle");
+    CHECK(!s.lyrics); CHECK(s.label({Item::lyrics, 0, {}}) == "Show Lyrics"); CHECK(s.lyricsNote() == "Looks up each song on lrclib.net"); s.missing = true; CHECK(s.lyricsNote() == "No timed lyrics found for this song");
 }
 TEST(menu_keysReachEverythingAndComeBack) {
-    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 8); std::set<int> seen; int at = -1; for (int i = 0; i < 6; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 5 && at == 1);
-    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 7 && l.move(7, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 7);
+    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 9); std::set<int> seen; int at = -1; for (int i = 0; i < 7; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 6 && at == 1);
+    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 8 && l.move(8, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 8);
     for (auto& a : l.rows) for (auto& b : l.rows) if (&a != &b) CHECK(a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h);
 }
 TEST(menu_staysOnTheScreen) {
@@ -327,6 +329,57 @@ TEST(follower_outOfSightNothingIsAskedOrChanged) {
 }
 TEST(follower_switchingOffTakesTheWordsAway) { Studio s; s.book["a"] = L(quick); s.move(1.0); s.play("a"); s.run(0.1); s.f.clear(); CHECK(!s.f.words); s.f.show(false); CHECK(!s.alarm); }
 TEST(follower_goesBeyondTheEndWithoutWords) { Studio s; s.book["a"] = L("[00:01]one\n[00:30]late\n[01:05]never"); s.move(31); s.play("a"); s.run(0.1); CHECK(s.f.words == "late"); s.run(40); CHECK(!s.f.words); }
+
+/// Letters as plain blocks, so that the layout can be tested without fonts.
+static Pen blocks(const LyricsPage& p, const std::string&) {
+    double em = p.letters; auto wide = [em](char32_t c) { return c == ' ' ? em * 0.3 : em * 0.55; };
+    return {[wide](const std::string& s) { double w = 0; for (char32_t c : decodeUtf8(s)) w += wide(c); return w; },
+            [wide, em](Mask& m, const std::string& s, const std::array<double, 6>& t) {
+                double x = 0, det = t[0] * t[3] - t[1] * t[2]; std::vector<std::pair<double, double>> on; for (char32_t c : decodeUtf8(s)) { if (c != ' ') on.push_back({x + em * 0.05, x + wide(c) - em * 0.05}); x += wide(c); }
+                for (int y = 0; y < m.h; y++) for (int i = 0; i < m.w; i++) { double X = i + 0.5 - t[4], Y = y + 0.5 - t[5], a = (X * t[3] - Y * t[2]) / det, b = (Y * t[0] - X * t[1]) / det; if (b > -em * 0.7 && b < em * 0.2) for (auto& q : on) if (a > q.first && a < q.second) { m.px[size_t(y) * m.w + i] = 255; break; } } }};
+}
+static std::vector<std::shared_ptr<const SceneAssets>> everyRoom() { std::vector<std::shared_ptr<const SceneAssets>> o; for (auto* r : {"city", "gold", "dusk"}) for (auto* s : {"2560x1664", "1920x1080"}) { auto a = SceneAssets::open(rooms() + "/" + r + "/" + s); CHECK(a); if (a) o.push_back(a); } return o; }
+static Rect inkOf(const Mask& m) { Rect r{m.w, m.h, 0, 0}; for (int y = 0; y < m.h; y++) for (int x = 0; x < m.w; x++) if (m.px[size_t(y) * m.w + x] > 128) r = {std::min(r.x0, x), std::min(r.y0, y), std::max(r.x1, x + 1), std::max(r.y1, y + 1)}; return r; }
+TEST(place_everyRoomHasOneAndItsPictures) {
+    for (auto& a : everyRoom()) { CHECK(a->lyrics); if (!a->lyrics) continue; Box b = a->box("lyrics"); auto on = png::read(a->file("lyrics_on.png")); CHECK(on && on->w == b.w && on->h == b.h); if (a->lyrics->finger) { auto f = png::read(a->file("lyrics_fog.png")); CHECK(f && f->w == b.w && f->h == b.h); } }
+    auto old = SceneAssets::open(fixtures() + "/640x416"); CHECK(old && !old->lyrics); if (old) CHECK(!lyricsPicture(*old, Image(10, 10), "one", {}, blocks));
+}
+TEST(place_anyLineFits) {
+    for (auto& a : everyRoom()) for (std::string t : {std::string("Hi"), std::string("And every window on the evening train is carrying somebody home again"), std::string("夜の電車の窓がみんな誰かを家へ運んでいく"), std::string("نافذة القطار"), std::string("Supercalifragilisticmarmaladesandwiches forever"), [] { std::string s; for (int i = 0; i < 12; i++) s += "round and round we go "; return s; }()}) {
+        auto& p = *a->lyrics; double k = std::min(1.0, a->box("lyrics").w / p.w); Mask m = drawMask(t, p, p.area, k, blocks(p, t)); Rect r = inkOf(m); CHECK(!r.empty()); CHECK(r.x0 > 2 && r.y0 > 2 && r.x1 < m.w - 2 && r.y1 < m.h - 2);
+    }
+}
+TEST(place_rowsAreEvenAndWordsStayWhole) {
+    LyricsPage p; p.w = 1000; p.h = 400; p.letters = 100; p.area = {0, 0, 1000, 400}; auto pen = blocks(p, ""); auto rows = [&](const char* s, double w = 1000, double h = 400) { return fitWords(s, p, w, h, pen.measure); };
+    CHECK((rows("one two three four five").rows == std::vector<std::string>{"one two three", "four five"}) || rows("one two three four five").rows.size() == 2); auto f = rows("aaaaa bbbbb ccccc dd"); CHECK(f.rows.size() == 2 && f.rows[1] != "dd"); CHECK(rows("hi").size == 100); CHECK(rows("").rows.empty());
+    f = rows("marmaladesandwiches"); CHECK(f.rows.size() == 1 && f.size < 100); f = rows("marmaladesandwichesmarmaladesandwichesmarmalade"); CHECK(f.rows.size() > 1 && f.size <= 50);       // no room at any size: only then is a word cut
+    f = rows("窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、"); for (auto& r : f.rows) CHECK(decodeUtf8(r)[0] != U'、'); std::string all; for (auto& r : f.rows) all += r; CHECK(all == "窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、");
+}
+TEST(place_wordsKeepClearOfWhatLiesOnTheDesktop) {
+    using A = LyricsPage::Area; auto meets = [](A a, A b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
+    for (auto& a : everyRoom()) {
+        auto& p = *a->lyrics; A first = p.room({}); CHECK(first.x == p.area.x && first.w == p.area.w);
+        for (A thing : {A{0, 0, 600, 2000}, A{1200, -100, 900, 2000}, A{0, 700, 500, 300}}) { A r = p.room({thing}); CHECK(!meets(r, thing)); CHECK(r.w > p.letters * 3); }
+        A all = p.room({A{-100, -100, 4000, 4000}}); CHECK(all.x == first.x && all.y == first.y && all.w == first.w && all.h == first.h);      // covered all over: stay put
+        Box b = a->box("lyrics"); Image white(b.w, b.h); std::fill(white.px.begin(), white.px.end(), 255); auto left = [&](std::vector<Box> c) { auto i = lyricsPicture(*a, white, "one two three four", c, blocks); CHECK(i);
+            for (int x = 0; i && x < i->w; x++) for (int y = 0; y < i->h; y++) if (i->at(x, y)[3] > 128) return x;
+            return -1; };
+        int free = left({}), icons = left({{0, 0, b.x + b.w / 3, a->height}}); CHECK(free >= 0); CHECK(icons >= b.w / 3); CHECK(left({{0, 0, b.x / 2, 10}}) == free);
+    }
+}
+TEST(place_blurIsATentAndKeepsTheLight) {
+    for (double wide : {3., 5., 7., 35.}) {
+        Mask m(61, 43); unsigned seed = 5; for (auto& v : m.px) { seed = seed * 1103515245 + 12345; v = uint8_t(seed >> 16); } Mask was = m; blur(m, wide); int r = int(wide) / 2 + 1;
+        auto line = [&](auto get, int n, int i) { double s = 0; for (int d = 1 - r; d < r; d++) s += get(std::clamp(i + d, 0, n - 1)) * (r - std::abs(d)); return s / (r * r); };
+        for (int y : {0, 1, 20, 42}) for (int x : {0, 3, 30, 60}) CLOSE(m.px[size_t(y) * 61 + x], line([&](int j) { return line([&](int i) { return double(was.px[size_t(j) * 61 + i]); }, 61, x); }, 43, y), 1.01);
+    }
+}
+TEST(place_theSameLineIsAlwaysDrawnTheSame) {
+    auto a = everyRoom()[0]; auto& p = *a->lyrics; auto draw = [&](const char* t) { return drawMask(t, p, p.area, 0.4, blocks(p, t)).px; }; CHECK(draw("one two") == draw("one two")); CHECK(draw("one two") != draw("one too"));
+    Image lit(a->box("lyrics").w, a->box("lyrics").h); for (size_t i = 0; i < lit.px.size(); i++) lit.px[i] = i % 4 == 3 ? 255 : uint8_t(40 * (i % 4)); auto i = lyricsPicture(*a, lit, "one", {}, blocks); size_t shown = 0; CHECK(i);
+    if (i) for (size_t k = 0; k < i->px.size(); k += 4) { shown += i->px[k + 3] > 0; for (int c = 0; c < 3; c++) CHECK(i->px[k + c] <= i->px[k + 3]); }
+    CHECK(shown > 1000 && shown < lit.px.size() / 8);
+}
 
 int main(int argc, char** argv) {
 #ifdef _WIN32

@@ -22,6 +22,16 @@ private:
 enum class Slot { now, pile, display };
 const char* name(Slot s);
 
+/// Where a room keeps its lyrics, and what they are made of. Measured in points of a flat page that the scene lays on the wall, desk or window.
+struct LyricsPage {
+    struct Area { double x, y, w, h; };        // origin bottom left
+    double w = 0, h = 0, stretch = 1; bool finger = false;       // written on misted glass, or made of light
+    Area area{}; double letters = 0;           // for the words, and the size of the largest letters
+    std::optional<Area> spare;                 // another place, for when something on the desktop covers part of the first
+    /// The clearest place for the words, given what is in the way.
+    Area room(const std::vector<Area>& things) const;
+};
+
 /// One exported scene. Positions and raw rows run bottom to top, as Blender writes them.
 class SceneAssets {
 public:
@@ -35,6 +45,7 @@ public:
     float lookMin = 0, lookMax = 0;
     std::array<float, 3> labelBlack{}, labelLight{};
     Mapped look;
+    std::optional<LyricsPage> lyrics;       // nothing if the room has no place for them
     bool has(Slot s) const { return rects.count(name(s)) && quads.count(name(s)); }
     const Quad& quad(const std::string& n) const { return quads.at(n); }
     /// In pixels, origin top left, the way Windows counts.

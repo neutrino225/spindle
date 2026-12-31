@@ -54,8 +54,8 @@ MenuLayout::MenuLayout(int n) {
         y += 2 + ((n + 2) / 3) * (h + gap);
     }
     auto line = [&] { lines.push_back(y + 4); y += 9; };
-    auto row = [&](Item i) { rows.push_back({i, 0, {4, y, width - 8, 34}}); y += 34; };
-    line(); row(Item::battery); row(Item::login); line(); row(Item::visible); row(Item::quit); height = y + 4;
+    auto row = [&](Item i, float h = 34) { rows.push_back({i, 0, {4, y, width - 8, h}}); y += h; };
+    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::login); line(); row(Item::visible); row(Item::quit); height = y + 4;
 }
 int MenuLayout::move(int from, Key k) const {
     std::vector<int> stops; for (int i = 0; i < int(rows.size()); i++) if (rows[i].item != Item::song) stops.push_back(i);
@@ -76,11 +76,14 @@ std::string MenuState::label(const MenuRow& r) const {
     case Item::song: return artist().empty() ? title() : title() + ", " + artist();
     case Item::room: return rooms[r.index].title();
     case Item::battery: return "Keep Spinning on Battery";
+    case Item::lyrics: return "Show Lyrics";
     case Item::login: return "Open at Login";
     case Item::visible: return shown ? "Hide Spindle" : "Show Spindle";
     default: return "Quit Spindle";
     }
 }
+
+std::string MenuState::lyricsNote() const { return missing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net"; }
 
 Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k, const Text& text) {
     Image im(int(std::lround(MenuLayout::width * k)), int(std::lround(l.height * k))); Canvas c(im); c.fill(t.back);
@@ -104,10 +107,11 @@ Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k,
         } else {
             if (hot || down) c.round(px(b), 4 * k, down ? t.press : t.hover);
             if (hot && s.keys) c.ring(px(b).inset(1 * k), 3 * k, 2 * k, t.text);
-            if ((r.item == Item::battery && s.battery) || (r.item == Item::login && s.login)) {
+            if ((r.item == Item::battery && s.battery) || (r.item == Item::lyrics && s.lyrics) || (r.item == Item::login && s.login)) {
                 float x = (b.x + 12) * k, y = (b.y + 17) * k; c.line(x, y, x + 3.6f * k, y + 3.8f * k, 1.4f * k, t.text); c.line(x + 3.6f * k, y + 3.8f * k, x + 10.6f * k, y - 4.2f * k, 1.4f * k, t.text);
             }
-            text(im, name, px({b.x + 34, b.y, b.w - 74, b.h}), Style::body, t.text, false, false);
+            bool two = r.item == Item::lyrics; text(im, name, px({b.x + 34, b.y + (two ? 6 : 0), b.w - 74, two ? 20 : b.h}), Style::body, t.text, false, false);
+            if (two) text(im, s.lyricsNote(), px({b.x + 34, b.y + 26, b.w - 42, 18}), Style::small, t.soft, false, false);
             if (r.item == Item::visible || r.item == Item::quit) text(im, r.item == Item::quit ? "Q" : "H", px({b.x + b.w - 40, b.y, 28, b.h}), Style::small, t.soft, false, true);
         }
     }

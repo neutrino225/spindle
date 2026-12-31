@@ -31,7 +31,7 @@ struct Theme {
     static Theme make(bool dark, Colour accent);
 };
 
-enum class Item { song, room, battery, login, visible, quit };
+enum class Item { song, room, battery, lyrics, login, visible, quit };
 struct MenuRow { Item item; int index; RectF box; };      // in 96 dpi units
 struct MenuLayout {
     static constexpr float width = 296;
@@ -44,10 +44,11 @@ struct MenuLayout {
 struct MenuState {
     std::optional<Track> track; Picture cover;
     std::vector<Room> rooms; std::vector<Picture> pictures; int room = 0;
-    bool battery = false, login = false, shown = true;
+    bool battery = false, lyrics = false, missing = false, login = false, shown = true;      // missing: this song has no timed words
     int hot = -1, down = -1; bool keys = false;       // keys: show where the keyboard is
     std::string title() const, artist() const;
     std::string label(const MenuRow& r) const;
+    std::string lyricsNote() const;
 };
 enum class Style { body, strong, small, smallStrong };
 /// Letters are the only part Windows draws. The box is in pixels; text is cut with an ellipsis if it does not fit.

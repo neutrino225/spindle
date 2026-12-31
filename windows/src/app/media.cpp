@@ -25,9 +25,13 @@ struct Properties : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE get_Genres(void**) = 0; virtual HRESULT STDMETHODCALLTYPE get_AlbumTrackCount(INT32*) = 0; virtual HRESULT STDMETHODCALLTYPE get_PlaybackType(void**) = 0;
     virtual HRESULT STDMETHODCALLTYPE get_Thumbnail(StreamReference**) = 0;
 };
+struct Timeline : IInspectable {      // lengths and moments in ten-millionths of a second
+    virtual HRESULT STDMETHODCALLTYPE get_StartTime(INT64*) = 0; virtual HRESULT STDMETHODCALLTYPE get_EndTime(INT64*) = 0; virtual HRESULT STDMETHODCALLTYPE get_MinSeekTime(INT64*) = 0;
+    virtual HRESULT STDMETHODCALLTYPE get_MaxSeekTime(INT64*) = 0; virtual HRESULT STDMETHODCALLTYPE get_Position(INT64*) = 0; virtual HRESULT STDMETHODCALLTYPE get_LastUpdatedTime(INT64*) = 0;
+};
 struct Session : IInspectable {
     virtual HRESULT STDMETHODCALLTYPE get_SourceAppUserModelId(HSTRING*) = 0; virtual HRESULT STDMETHODCALLTYPE TryGetMediaPropertiesAsync(Operation**) = 0;
-    virtual HRESULT STDMETHODCALLTYPE GetTimelineProperties(void**) = 0; virtual HRESULT STDMETHODCALLTYPE GetPlaybackInfo(Playing**) = 0;
+    virtual HRESULT STDMETHODCALLTYPE GetTimelineProperties(Timeline**) = 0; virtual HRESULT STDMETHODCALLTYPE GetPlaybackInfo(Playing**) = 0;
     // Play, pause and the like. Spindle never touches them; they only hold their places.
     virtual void STDMETHODCALLTYPE u4() = 0; virtual void STDMETHODCALLTYPE u5() = 0; virtual void STDMETHODCALLTYPE u6() = 0; virtual void STDMETHODCALLTYPE u7() = 0; virtual void STDMETHODCALLTYPE u8() = 0;
     virtual void STDMETHODCALLTYPE u9() = 0; virtual void STDMETHODCALLTYPE u10() = 0; virtual void STDMETHODCALLTYPE u11() = 0; virtual void STDMETHODCALLTYPE u12() = 0; virtual void STDMETHODCALLTYPE u13() = 0;
@@ -48,6 +52,7 @@ constexpr IID streamDone{0x3dddecf4, 0x1d39, 0x58e8, {0x83, 0xb1, 0xdb, 0xed, 0x
 constexpr IID sessionsChanged{0x2e2a8630, 0xdc8c, 0x530a, {0x97, 0x46, 0xbc, 0x98, 0x4d, 0x4b, 0x02, 0x9e}};
 constexpr IID mediaChanged{0x0f2ce2b7, 0xafa7, 0x5ed0, {0x8c, 0xb6, 0x8c, 0x40, 0xcf, 0x9b, 0x3a, 0x5f}};
 constexpr IID playbackChanged{0x2bdf1426, 0xd41f, 0x5896, {0x89, 0x7f, 0xef, 0xc0, 0xb0, 0xfa, 0x73, 0x92}};
+constexpr IID timelineChanged{0xe8bf62af, 0xfac1, 0x5fff, {0x90, 0x53, 0x0b, 0xf1, 0x91, 0xae, 0x77, 0x7e}};
 constexpr IID agile{0x94ea2b94, 0xe9cc, 0x49e0, {0xc0, 0xff, 0xee, 0x64, 0xca, 0x8f, 0x5b, 0x90}};
 constexpr IID asyncInfo{0x00000036, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
 
@@ -95,12 +100,13 @@ std::vector<uint8_t> bytes(StreamReference* t) {
 
 struct Media::Inside : std::enable_shared_from_this<Media::Inside> {
     struct One {
-        Com<Session> session; Player player; INT64 a = 0, b = 0; std::atomic<bool> gone{false};
+        Com<Session> session; Player player; INT64 a = 0, b = 0, c = 0; std::atomic<bool> gone{false}; SongClock clock;
         std::optional<Track> track; bool playing = false;
-        void drop() { gone = true; session->remove_MediaPropertiesChanged(a); session->remove_PlaybackInfoChanged(b); }
+        void drop() { gone = true; session->remove_MediaPropertiesChanged(a); session->remove_PlaybackInfoChanged(b); hush(); }
+        void hush() { if (c) session->remove_TimelinePropertiesChanged(std::exchange(c, 0)); }
     };
     Strand strand, covers; Com<Manager> manager; std::vector<std::shared_ptr<One>> all;   // touched on the strand only
-    StaleCheck stale; std::function<void(const PlayerState&)> tell; int tries = 0;
+    StaleCheck stale; std::function<void(const PlayerState&)> tell; std::function<void(Player, const std::optional<PlayPoint>&)> place; int tries = 0; bool listening = false;
 
     void connect() {
         Com<ManagerStatics> f; HSTRING name = nullptr; static const wchar_t k[] = L"Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager";
@@ -120,19 +126,29 @@ struct Media::Inside : std::enable_shared_from_this<Media::Inside> {
             o->player = *p; auto me = shared_from_this();
             o->session->add_MediaPropertiesChanged(callback(mediaChanged, [me, o] { me->strand.run([me, o] { me->read(*o, true); }); }).get(), &o->a);
             o->session->add_PlaybackInfoChanged(callback(playbackChanged, [me, o] { me->strand.run([me, o] { me->read(*o, false); }); }).get(), &o->b);
-            all.push_back(o);
+            all.push_back(o); if (listening) listen(o);
         }
         for (auto& o : all) read(*o, true);
         for (Player p : before) if (std::none_of(all.begin(), all.end(), [&](auto& o) { return o->player == p; })) say({p, {}, false});
     }
     void read(One& o, bool song) {
         if (o.gone) return;
-        if (song) if (auto m = properties(o.session.get())) if (auto t = track(o.player, m.get())) o.track = t;
+        std::optional<Track> t; if (song) if (auto m = properties(o.session.get())) t = track(o.player, m.get());
         Com<Playing> p; INT32 s = 0; if (SUCCEEDED(o.session->GetPlaybackInfo(p.put())) && p) p->get_PlaybackStatus(&s);
         o.playing = isPlaying(Playback(s), o.playing);
+        o.clock.playing(o.playing, seconds()); report(o); if (t && t != o.track) { if (o.track) o.clock.song(seconds()); o.track = t; }
         if (!o.track) return;
         if (!o.playing) for (auto& x : all) if (x.get() != &o && x->player == o.player && x->playing) return;     // another window of the same player is the one playing
         say({o.player, o.track, o.playing});
+    }
+    void report(One& o) {
+        Com<Timeline> l; INT64 a = 0, b = 0, p = 0, at = 0; if (o.gone || FAILED(o.session->GetTimelineProperties(l.put())) || !l) return;
+        l->get_StartTime(&a); l->get_EndTime(&b); l->get_Position(&p); l->get_LastUpdatedTime(&at); FILETIME f; GetSystemTimePreciseAsFileTime(&f); INT64 now = INT64(f.dwHighDateTime) << 32 | f.dwLowDateTime;
+        o.clock.heard({double(a) / 1e7, double(b) / 1e7, double(p) / 1e7, at, double(now - at) / 1e7}, seconds());
+    }
+    void listen(const std::shared_ptr<One>& o) {
+        auto me = shared_from_this(); if (o->c) return;
+        o->session->add_TimelinePropertiesChanged(callback(timelineChanged, [me, o] { me->strand.run([me, o] { if (o->gone || !o->c) return; me->report(*o); auto p = o->clock.at(seconds()); auto who = o->player; post([me, who, p] { me->place(who, p); }); }); }).get(), &o->c);
     }
     void say(PlayerState s) { auto me = shared_from_this(); post([me, s] { me->tell(s); }); }
 
@@ -150,8 +166,17 @@ struct Media::Inside : std::enable_shared_from_this<Media::Inside> {
 
 void Media::start() {
     in = std::make_shared<Inside>(); in->tell = [this](const PlayerState& s) { if (onState) onState(s); };
+    in->place = [this](Player who, const std::optional<PlayPoint>& p) { if (onPoint) onPoint(who, p); };
     in->strand.run([i = in] { i->connect(); });
 }
+void Media::point(Player who, std::function<void(std::optional<PlayPoint>)> done) {
+    if (!in) { post([done] { done({}); }); return; }
+    in->strand.run([i = in, who, done] {
+        i->listening = true; std::shared_ptr<Inside::One> best; for (auto& o : i->all) { i->listen(o); if (o->player == who && (!best || (o->playing && !best->playing))) best = o; }
+        std::optional<PlayPoint> p; if (best) { i->report(*best); p = best->clock.at(seconds()); } post([done, p] { done(p); });
+    });
+}
+void Media::quiet() { if (in) in->strand.run([i = in] { i->listening = false; for (auto& o : i->all) o->hush(); }); }
 void Media::artwork(const PlayerState& s, std::function<void(Picture)> done) {
     if (!in) { post([done] { done(nullptr); }); return; }
     in->covers.run([i = in, s, done] {

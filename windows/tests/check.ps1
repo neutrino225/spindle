@@ -3,7 +3,7 @@
 param([string]$Setup, [string]$Tools, [string]$Art, [string]$Out)
 $ErrorActionPreference = 'Stop'; New-Item -ItemType Directory -Force $Out | Out-Null
 $Setup, $Tools, $Art, $Out = $Setup, $Tools, $Art, $Out | ForEach-Object { (Resolve-Path $_).Path }
-$log = "$Out\app.log"; $env:SPINDLE_LOG = $log; $script:failed = 0; $probe = "$Tools\probe.exe"; $player = $null
+$log = "$Out\app.log"; $env:SPINDLE_LOG = $log; $script:failed = 0; $probe = "$Tools\probe.exe"; $player = $null; $library = $null; $asked = "$Out\library.log"; $env:SPINDLE_LYRICS_PORT = 8931
 $home_ = "$env:LOCALAPPDATA\Programs\Spindle"; $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Spindle'; $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Spindle.lnk"
 function Expect($what, [scriptblock]$is, $seconds = 15) {
     $end = (Get-Date).AddSeconds($seconds); while (-not (& $is) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
@@ -19,6 +19,12 @@ function Measure-App($what, $seconds = 15) {
     $p = Get-Process Spindle; $a = $p.TotalProcessorTime.TotalSeconds; $b = (Compositor | Measure-Object CPU -Sum).Sum; Start-Sleep $seconds; $p.Refresh()
     $x = ($p.TotalProcessorTime.TotalSeconds - $a) / $seconds * 100; $y = ((Compositor | Measure-Object CPU -Sum).Sum - $b) / $seconds * 100
     "{0,-18} Spindle {1:n2}% of a core, {2:n1} MB in memory, {3:n1} MB asked for; Windows' compositor {4:n1}% of a core, {5:n0} MB" -f $what, $x, ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), $y, ((Compositor | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)
+}
+function Asked($text) { if (Test-Path $asked) { @(Get-Content $asked | Select-String -SimpleMatch $text).Count } else { 0 } }
+function Song($title, $cover, $at, $end = 200) { Tell "play $title|Nobody|$Art\$cover.jpg"; Tell "at $at $end" }
+function Pick($key) { Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 $key; Start-Sleep 1; Send SpindleMenu 0x100 0x1B; Start-Sleep 1 }
+function Lyrics-Menu($picture) {       # opens the menu, goes up to Show Lyrics and presses it
+    Send Spindle 0x8002 0 0x400; Start-Sleep 1; foreach ($i in 1..4) { Send SpindleMenu 0x100 0x26; Start-Sleep -Milliseconds 150 }; if ($picture) { Shot $picture }; Send SpindleMenu 0x100 0x0D; Start-Sleep 1
 }
 function Tell($line) { $player.StandardInput.WriteLine($line); $r = $player.StandardOutput.ReadLine(); if ($r -ne 'ok') { "FAILED  player: $r"; $script:failed++ } }
 
@@ -41,6 +47,23 @@ try {
     Start-Sleep 3; Shot '2-playing'; Start-Sleep -Milliseconds 300; Shot '3-playing-later'; Measure-App 'playing'
     Send Spindle 0x8002 0 0x400; Start-Sleep 2; Shot '4-menu-dark'; & $probe theme light; Start-Sleep 2; Shot '4-menu-light'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
     $n = Lines; Tell "play Another Song|Somebody|$Art\1.jpg"; Expect 'the next cover arrives' { Logged 'cover for Another Song' $n }; Start-Sleep 2; Shot '5-next-song'
+
+    '--- lyrics'
+    $library = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\library.ps1`" -Port 8931 -Log `"$asked`"" -WindowStyle Hidden -PassThru; Expect 'the stand-in library is ready' { Asked 'ready' }
+    Song 'Paper Lanterns' 2 0; Start-Sleep 4; Expect 'nothing is asked or shown while lyrics are off' { (Asked 'GET') -eq 0 -and -not (Logged 'lyrics looked up') } 1; Measure-App 'lyrics off'
+    Tell 'at 0 200'; $n = Lines; Lyrics-Menu '9-menu-lyrics'; Expect 'a song is looked up once lyrics are on' { Logged 'lyrics looked up: found' $n }; Expect 'its words appear' { Logged 'showing a line' $n }
+    Expect 'only the title, artist and length are sent' { (Asked 'GET /api/get?track_name=Paper%20Lanterns&artist_name=Nobody&duration=200 HTTP') -eq 1 -and (Asked 'GET') -eq 1 -and (Asked 'DesktopLyrics/1.0') -eq 1 -and (Asked 'Cookie') -eq 0 } 2
+    foreach ($r in @(@(0x31, 'gold'), @(0x32, 'city'), @(0x33, 'dusk'))) { Pick $r[0]; $n = Lines; Tell 'at 3 200'; Start-Sleep 3; Shot "lyrics-$($r[1])" }
+    Pick 0x32; Tell 'at 1 200'; $n = Lines; Start-Sleep -Milliseconds 1100; Shot 'lyrics-fading'; Tell 'at 21 200'; Start-Sleep 2; Shot 'lyrics-nobody-singing'; Expect 'the glass waits between lines' { Logged 'lyrics waiting' $n }
+    $n = Lines; Tell 'at 58 200'; Start-Sleep 1; Expect 'the last line comes when it is due and not before' { -not (Logged 'showing a line' $n) } 0; Expect 'moving along the song is followed' { Logged 'showing a line' $n } 4
+    Tell 'at 0 200'; Measure-App 'lyrics on, four lines' 26
+    $n = Lines; Tell 'pause'; Start-Sleep 15; Expect 'nothing changes while paused' { -not (Logged 'lyrics' $n) } 0; Tell 'resume'
+    $n = Lines; Song 'Unknown Song' 3 0; Expect 'a song without words is looked for' { Logged 'lyrics looked up: not there' $n }; Expect 'and the words are put away' { Logged 'lyrics none' $n } 2; Lyrics-Menu '10-menu-no-lyrics'; Lyrics-Menu
+    $n = Lines; Tell "play Tin Roof|Nobody|$Art\1.jpg"; Start-Sleep 3; Expect 'without a position nothing is shown' { -not (Logged 'showing a line' $n) } 0; Tell 'at 13 200'; Expect 'and it starts once the player says' { Logged 'showing a line' $n }
+    1..24 | ForEach-Object { Set-Content "$([Environment]::GetFolderPath('Desktop'))\Spindle test $_.txt" '' }; Start-Sleep 3; & $probe icons; Pick 0x31; $n = Lines; Song 'Paper Lanterns' 2 3; Start-Sleep 4; Shot 'lyrics-beside-icons'; Remove-Item "$([Environment]::GetFolderPath('Desktop'))\Spindle test *.txt"
+    $n = Lines; Start-Process notepad -WindowStyle Maximized; Start-Sleep 3; $n = Lines; Tell 'at 11 200'; Start-Sleep 3; Expect 'nothing changes out of sight' { -not (Logged 'showing a line' $n) } 0; Measure-App 'lyrics on, covered' 10; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Expect 'the words are right again when uncovered' { Logged 'showing a line' $n }
+    $n = Lines; Lyrics-Menu; Expect 'switching off takes them away' { Logged 'lyrics none' $n }; $k = Asked 'GET'; Song 'Another Unknown' 3 0; Start-Sleep 3; Expect 'and nothing is asked any more' { (Asked 'GET') -eq $k } 1; Pick 0x31
+
     $n = Lines; Start-Process notepad -WindowStyle Maximized; Expect 'it rests behind a full window' { Logged 'record stopping' $n }; Shot '6-covered'; Measure-App 'covered' 10
     $n = Lines; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Expect 'it turns again when uncovered' { Logged 'record turning' $n }
     $n = Lines; Tell 'pause'; Expect 'the arm lifts on pause' { Logged 'arm up in 12 pictures' $n }; Expect 'the record stops' { Logged 'record stopping' $n }; Start-Sleep 3; Shot '7-paused'
@@ -56,6 +79,7 @@ try {
 } finally {
     Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Message -match 'Spindle' | ForEach-Object { $script:failed++; "FAILED  crash: $($_.Message)" }
     '--- log'; Get-Content $log -ErrorAction SilentlyContinue
+    '--- what the library was asked'; Get-Content $asked -ErrorAction SilentlyContinue; if ($library -and -not $library.HasExited) { $library.Kill() }
     if ($player -and -not $player.HasExited) { $player.StandardInput.WriteLine('quit'); Start-Sleep 1; if (-not $player.HasExited) { $player.Kill() } }
 }
 if ($failed) { "$failed checks failed"; exit 1 }; 'Every check passed'
