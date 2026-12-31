@@ -28,7 +28,10 @@ final class PolicyTests: XCTestCase {
         let laptop = Display(id: 1, isBuiltIn: true, isMain: true, pixels: 5_000_000), tv = Display(id: 2, isBuiltIn: false, isMain: false, pixels: 2_000_000), big = Display(id: 3, isBuiltIn: false, isMain: false, pixels: 8_000_000)
         XCTAssertEqual(chooseDisplay([laptop, tv]), 2); XCTAssertEqual(chooseDisplay([laptop]), 1, "no monitor: the laptop's own screen")
         XCTAssertEqual(chooseDisplay([laptop, tv, big]), 3, "the largest monitor"); XCTAssertNil(chooseDisplay([]))
-        XCTAssertEqual(chooseDisplay([Display(id: 2, isBuiltIn: false, isMain: true, pixels: 1), big]), 2, "the main one, if it is a monitor")
+        let first = Display(id: 4, isBuiltIn: false, isMain: true, pixels: 8_000_000)
+        XCTAssertEqual(chooseDisplay([first, tv]), 2, "a desktop computer: the monitor that isn't the main screen"); XCTAssertEqual(chooseDisplay([first]), 4)
+        XCTAssertEqual(chooseDisplay([first, tv, big]), 3, "the largest of the others")
+        XCTAssertEqual(chooseDisplay([Display(id: 1, isBuiltIn: true, isMain: false, pixels: 5_000_000), first]), 4, "a laptop whose monitor is the main screen")
     }
     func testWindowPlan() {
         XCTAssertTrue(windowPlan(existing: [1, 2], connected: [1]) == (add: [], remove: [2]))

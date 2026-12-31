@@ -96,7 +96,7 @@ private:
 Picture trimSpotify(Picture p);
 
 struct DisplayInfo { int id; bool builtIn, main; long long pixels; };
-/// The one display to use: an external monitor if there is one, otherwise the laptop's own screen.
+/// The one display to use: an external monitor if there is one, otherwise the laptop's own screen. With several monitors, not the main one.
 std::optional<int> chooseDisplay(const std::vector<DisplayInfo>& all);
 
 struct Rect {

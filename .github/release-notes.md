@@ -1,7 +1,7 @@
-**New in this version: Rainy Night, a new room for late evenings.**
+**Two monitors? Spindle now picks the right one.**
 
-- **Rainy Night:** a desk lamp shines on the record while rain runs down the window and the city blurs behind it. With **Show Lyrics** on, the glass mists up and the words look written with a fingertip. It takes the place of Night City, so if that was your room, you'll find Rainy Night there instead.
-- **A cleaner Golden Hour:** we wiped the dust off the record, the player and the desk.
+- **On a PC, or a Mac without a screen of its own:** with two monitors, Spindle now uses the one that isn't your main screen. With three or more, it picks the largest of the others.
+- **On a laptop with one monitor:** nothing changes, Spindle still uses the monitor.
 
 **On Mac: download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 

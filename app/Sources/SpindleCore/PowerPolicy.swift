@@ -26,10 +26,10 @@ public struct Display: Sendable {
     let id: UInt32, isBuiltIn, isMain: Bool, pixels: Int
     public init(id: UInt32, isBuiltIn: Bool, isMain: Bool, pixels: Int) { self.id = id; self.isBuiltIn = isBuiltIn; self.isMain = isMain; self.pixels = pixels }
 }
-/// The one display to use: an external monitor if there is one, otherwise the laptop's own screen.
+/// The one display to use: an external monitor if there is one, otherwise the laptop's own screen. With several monitors, not the main one.
 public func chooseDisplay(_ all: [Display]) -> UInt32? {
     let external = all.filter { !$0.isBuiltIn }, pool = external.isEmpty ? all : external
-    return pool.max { ($0.isMain ? 1 : 0, $0.pixels, $1.id) < ($1.isMain ? 1 : 0, $1.pixels, $0.id) }?.id
+    return pool.max { ($0.isMain ? 0 : 1, $0.pixels, $1.id) < ($1.isMain ? 0 : 1, $1.pixels, $0.id) }?.id
 }
 
 public func windowPlan(existing: Set<UInt32>, connected: Set<UInt32>) -> (add: Set<UInt32>, remove: Set<UInt32>) {

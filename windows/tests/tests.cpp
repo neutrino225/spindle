@@ -62,7 +62,10 @@ TEST(power_spinStartsOnPlayAndEachNewSong) {
 }
 TEST(display_externalFirst) {
     DisplayInfo laptop{1, true, true, 5000000}, tv{2, false, false, 2000000}, big{3, false, false, 8000000};
-    CHECK(chooseDisplay({laptop, tv}) == 2); CHECK(chooseDisplay({laptop}) == 1); CHECK(chooseDisplay({laptop, tv, big}) == 3); CHECK(!chooseDisplay({})); CHECK(chooseDisplay({{2, false, true, 1}, big}) == 2);
+    CHECK(chooseDisplay({laptop, tv}) == 2); CHECK(chooseDisplay({laptop}) == 1); CHECK(chooseDisplay({laptop, tv, big}) == 3); CHECK(!chooseDisplay({}));
+    DisplayInfo first{0, false, true, 8000000}, second{1, false, false, 2000000};       // a PC: every screen is a monitor
+    CHECK(chooseDisplay({first, second}) == 1); CHECK(chooseDisplay({second, first}) == 1); CHECK(chooseDisplay({first}) == 0); CHECK(chooseDisplay({first, second, big}) == 3);
+    CHECK(chooseDisplay({{1, true, false, 5000000}, {2, false, true, 1}}) == 2);          // a laptop whose monitor is the main screen
 }
 TEST(display_coveredOnlyWhenNothingShows) {
     Rect r{100, 100, 200, 200}; CHECK(isUncovered(r, {})); CHECK(!isUncovered(r, {{0, 0, 300, 300}})); CHECK(isUncovered(r, {{0, 0, 150, 300}})); CHECK(!isUncovered(r, {{0, 0, 150, 300}, {150, 0, 300, 300}}));

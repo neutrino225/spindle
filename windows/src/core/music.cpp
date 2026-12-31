@@ -100,7 +100,7 @@ Picture trimSpotify(Picture p) {
 std::optional<int> chooseDisplay(const std::vector<DisplayInfo>& all) {
     bool external = std::any_of(all.begin(), all.end(), [](auto& d) { return !d.builtIn; });
     const DisplayInfo* best = nullptr;
-    auto rank = [](const DisplayInfo& d) { return std::tuple(d.main, d.pixels, -d.id); };
+    auto rank = [](const DisplayInfo& d) { return std::tuple(!d.main, d.pixels, -d.id); };
     for (auto& d : all) if (!(external && d.builtIn) && (!best || rank(d) > rank(*best))) best = &d;
     return best ? std::optional(best->id) : std::nullopt;
 }
