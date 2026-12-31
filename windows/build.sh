@@ -3,7 +3,7 @@
 #   ./windows/build.sh         the app
 #   ./windows/build.sh test    the tests, on this computer
 # VERSION=1.2.3 sets the version.
-set -euo pipefail; cd "$(dirname "$0")"; V=${VERSION:-1.1.0}; B=build; CORE="basics music scene songdisplay canvas pack whole"; APP="win pictures media stage desktop menu"; SETUP="install look"
+set -euo pipefail; cd "$(dirname "$0")"; V=${VERSION:-1.1.0}; B=build; CORE="basics json music lyrics scene songdisplay canvas pack whole"; APP="win pictures media stage desktop menu"; SETUP="install look"
 [[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must look like 1.2.3"; exit 1; }
 mkdir -p $B
 all() { local f=0 p; for p in "$@"; do wait "$p" || f=1; done; return $f; }
