@@ -23,3 +23,19 @@ jobs:
           cd app/build && shasum -a 256 Spindle.dmg > Spindle.dmg.sha256
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && { echo "Already released"; exit 0; }
           gh release create "$GITHUB_REF_NAME" Spindle.dmg Spindle.dmg.sha256 --verify-tag --title "Spindle ${GITHUB_REF_NAME#v}" --notes-file ../../.github/release-notes.md
+  windows:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends g++-mingw-w64-x86-64-posix zlib1g-dev
+      - run: ./windows/build.sh test
+      - run: VERSION="${GITHUB_REF_NAME#v}" ./windows/build.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' | grep -qx Spindle-Setup.exe && { echo "Already there"; exit 0; }
+          cd windows/build && sha256sum Spindle-Setup.exe > Spindle-Setup.exe.sha256
+          gh release upload "$GITHUB_REF_NAME" Spindle-Setup.exe Spindle-Setup.exe.sha256
