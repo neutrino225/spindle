@@ -101,6 +101,7 @@ Pen lyricsPen(const LyricsPage& p, const std::string& words, const wchar_t* face
     else {
         if (p.finger) for (auto& f : hands) offer(f);
         if (std::any_of(w.begin(), w.end(), [](wchar_t c) { return c >= 0x3040 && c < 0x3100; })) offer(japanese);       // the same signs are drawn differently in Chinese
+        if (!p.finger && p.stretch <= 1) offer({L"Segoe UI Semibold", FW_SEMIBOLD, 1});       // a wall keeps letters sharper than a desk does, so they can be lighter
         for (auto& f : plain) offer(f);
         if (!found) use(L"Segoe UI", p.finger ? FW_NORMAL : FW_SEMIBOLD, p.finger ? 0.9 : 1);
     }

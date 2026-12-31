@@ -9,6 +9,10 @@
 //   probe send CLASS MESSAGE W L         to a window of that class; `button` sends to the button in it
 //   probe tree                           the windows that make up the desktop, from front to back
 #include "../src/app/icons.h"
+#include <exdisp.h>
+#include <servprov.h>
+#include <shlobj.h>
+#include <thread>
 #include "../src/app/menu.h"
 #include "../src/app/pictures.h"
 #include "../src/core/songdisplay.h"
@@ -53,6 +57,19 @@ int wmain(int n, wchar_t** v) {
             ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + ".png");
         }
         ok &= savePicture(SongDisplay::draw(Track{"夜に駆ける", "YOASOBI", ""}, drawSmooth), out + "/display-smooth.png"); return !ok;
+    }
+    if (what == L"why") {
+        auto ask = [](const char* how, DWORD kind) { std::thread([=] {
+            CoInitializeEx(nullptr, kind); Com<IShellWindows> w; Com<IDispatch> d; Com<IServiceProvider> s; Com<IShellBrowser> b; Com<IShellView> v; Com<IFolderView> f; Com<IEnumIDList> e; HWND view = nullptr; long unused = 0; VARIANT where{}, nothing{}; where.vt = VT_I4; POINT cell{};
+            auto say = [&](const char* step, HRESULT r) { printf("%s %s %08lx\n", how, step, r); fflush(stdout); return SUCCEEDED(r); };
+            if (!say("windows", CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, __uuidof(IShellWindows), w.any())) || !say("find", w->FindWindowSW(&where, &nothing, SWC_DESKTOP, &unused, SWFO_NEEDDISPATCH, d.put())) || !d) return;
+            if (!say("provider", d->QueryInterface(IID_IServiceProvider, s.any())) || !say("browser", s->QueryService(SID_STopLevelBrowser, IID_IShellBrowser, b.any())) || !say("view", b->QueryActiveShellView(v.put())) || !v) return;
+            say("window", v->GetWindow(&view)); wchar_t name[80] = L""; GetClassNameW(view, name, 80); HWND list = FindWindowExW(view, nullptr, L"SysListView32", nullptr); printf("%s %ls list %p seen %d\n", how, name, (void*)list, IsWindowVisible(list));
+            if (!say("folder", v->QueryInterface(IID_IFolderView, f.any()))) return;
+            say("spacing", f->GetSpacing(&cell)); printf("%s cell %ld %ld\n", how, cell.x, cell.y); if (!say("items", f->Items(SVGIO_ALLVIEW, IID_IEnumIDList, e.any())) || !e) return;
+            PITEMID_CHILD i = nullptr; HRESULT r = e->Next(1, &i, nullptr); say("next", r); if (r == S_OK) { POINT p{}; say("position", f->GetItemPosition(i, &p)); printf("%s at %ld %ld\n", how, p.x, p.y); }
+        }).join(); };
+        ask("many", COINIT_MULTITHREADED); ask("one", COINIT_APARTMENTTHREADED); return 0;
     }
     if (what == L"icons") { for (auto& all : {desktopIcons(), taskbars()}) { for (RECT r : all) printf("%ld,%ld %ldx%ld  ", r.left, r.top, r.right - r.left, r.bottom - r.top); printf("| "); } printf("\n"); return 0; }
     if (what == L"words" && n > 4) {
