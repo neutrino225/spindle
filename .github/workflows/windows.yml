@@ -39,7 +39,7 @@ jobs:
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
           cl /nologo /std:c++20 /EHsc /utf-8 windows\tests\player.cpp /Fe:tools\Spotify.exe
       - name: Menu pictures
-        run: New-Item -ItemType Directory shots; tools\probe.exe why; tools\probe.exe menu shots app\Sources\Spindle\Resources site\art\0.jpg; tools\probe.exe setup shots app\Sources\Spindle\Resources; tools\probe.exe words shots app\Sources\Spindle\Resources site\art\0.jpg
+        run: New-Item -ItemType Directory shots; tools\probe.exe icons; tools\probe.exe menu shots app\Sources\Spindle\Resources site\art\0.jpg; tools\probe.exe setup shots app\Sources\Spindle\Resources; tools\probe.exe words shots app\Sources\Spindle\Resources site\art\0.jpg
       - name: Install, run and remove the app
         run: windows\tests\check.ps1 -Setup download\Spindle-Setup.exe -Tools tools -Art site\art -Out shots
       - name: Make the large pictures smaller

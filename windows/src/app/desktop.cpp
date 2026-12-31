@@ -184,7 +184,7 @@ void Desktop::drawLine(bool animated) {
         Picture p = on ? lyricsPicture(*a, *on, words, covered, [](const LyricsPage& p, const std::string& w) { return lyricsPen(p, w); }) : nullptr;
         post([this, mine, fades, to, on, fog, there, p, s = std::move(s)] {
             if (mine != line || s != stage) return;
-            if (icons != there) note("words keep clear of %zu icons", there->size());
+            if (icons != there) note("words keep clear of %d icons", int(there->size()));
             lit = on; icons = there; stage->lyrics(p, fog, true, fades());
         });
     });
