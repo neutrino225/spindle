@@ -59,7 +59,7 @@ try {
     Song 'Paper Lanterns' 2 0; Start-Sleep 4; Expect 'nothing is asked or shown while lyrics are off' { (Asked 'GET') -eq 0 -and -not (Logged 'lyrics looked up') } 1; Measure-App 'lyrics off'
     Tell 'at 0 200'; $n = Lines; Lyrics-Menu '9-menu-lyrics'; Expect 'a song is looked up once lyrics are on' { Logged 'lyrics looked up: found' $n }; Expect 'its words appear' { Logged 'showing a line' $n }
     Expect 'only the title, artist and length are sent' { (Asked 'GET /api/get?track_name=Paper%20Lanterns&artist_name=Nobody&duration=200 HTTP') -eq 1 -and (Asked 'GET') -eq 1 -and (Asked 'DesktopLyrics/1.0') -eq 1 -and (Asked 'Cookie') -eq 0 } 2
-    foreach ($r in @(@(0x31, 'gold'), @(0x32, 'city'), @(0x33, 'dusk'))) { Pick $r[0]; $n = Lines; Tell 'at 3 200'; Start-Sleep 3; Shot "lyrics-$($r[1])" }
+    foreach ($r in @(@(0x31, 'gold'), @(0x32, 'rain'), @(0x33, 'dusk'))) { Pick $r[0]; $n = Lines; Tell 'at 3 200'; Start-Sleep 3; Shot "lyrics-$($r[1])" }
     Pick 0x32; Tell 'at 1 200'; $n = Lines; Start-Sleep -Milliseconds 1100; Shot 'lyrics-fading'; Tell 'at 21 200'; Start-Sleep 2; Shot 'lyrics-nobody-singing'; Expect 'the glass waits between lines' { Logged 'lyrics waiting' $n }
     Tell 'at 57 200'; Start-Sleep 1; $n = Lines; Expect 'the last line comes when it is due and not before' { -not (Logged 'showing a line' $n) } 0; Expect 'and moving along the song is followed' { Logged 'showing a line' $n } 4
     Tell 'at 0 200'; Measure-App 'lyrics on, four lines' 26

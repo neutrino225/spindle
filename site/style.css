@@ -44,12 +44,13 @@ p{color:var(--dust)}.lead{font-size:var(--lead);line-height:1.45;color:var(--bon
 #edge{inset:-2px;background:linear-gradient(90deg,var(--black),transparent 5% 95%,var(--black)),linear-gradient(var(--black),transparent 14% 88%,var(--black))}
 #edge,#now{transition:opacity .4s}
 #ring{left:0;top:0;width:1920px;height:1248px;opacity:0;transition:opacity .5s}[data-at="7"] #ring{opacity:1}#ring g path{fill:none;stroke:var(--ember);stroke-width:4;stroke-dasharray:1;stroke-dashoffset:1}#ring.go g path{animation:ten 10s linear}@keyframes ten{from{stroke-dashoffset:0}}
-#glass{left:226.5px;top:306.75px;width:759px;height:444px;opacity:0;transition:opacity .5s}[data-at="5"] #glass{opacity:1;transition-duration:1.4s}#glass img{position:absolute;inset:0;width:100%;height:100%}
+#glass{left:261.75px;top:0;width:811.5px;height:539.25px;opacity:0;transition:opacity .5s}[data-at="5"] #glass{opacity:1;transition-duration:1.4s}#glass img{position:absolute;inset:0;width:100%;height:100%}
 .scrim{position:absolute;pointer-events:none;opacity:0;transition:opacity .6s}
 .scrim.top{inset:0 0 auto;height:46%;background:linear-gradient(var(--black),color-mix(in srgb,var(--black) 62%,transparent) 55%,transparent)}
 .scrim.foot{inset:auto 0 0;height:22%;background:linear-gradient(transparent,color-mix(in srgb,var(--rust) 78%,var(--black)))}
 .scrim.side{inset:0;background:linear-gradient(90deg,transparent 34%,color-mix(in srgb,var(--black) 88%,transparent) 62%,var(--black))}
-[data-at="0"] :is(.top,.foot),[data-at="2"] .side,[data-at="3"] .side,[data-at="5"] .side,[data-at="6"] .side,[data-at="7"] .side,[data-at="4"] .foot{opacity:1}
+.scrim.west{inset:0;background:linear-gradient(270deg,transparent 34%,color-mix(in srgb,var(--black) 88%,transparent) 62%,var(--black))}
+[data-at="0"] :is(.top,.foot),[data-at="2"] .side,[data-at="3"] .scrim.west,[data-at="5"] .side,[data-at="6"] .side,[data-at="7"] .side,[data-at="4"] .foot{opacity:1}
 [data-at="4"] .foot{height:58%;background:linear-gradient(transparent,var(--black) 62%)}
 
 /* words over the scene: one set at a time */
@@ -62,6 +63,7 @@ h1 span{display:block;overflow:hidden;padding:.06em .08em .14em 0}h1 i{display:b
 .chapter{display:grid;justify-items:start;gap:1.35rem}.chapter p{font-size:var(--lead);line-height:1.45;color:var(--bone);max-width:23em}
 .left{left:max(var(--side),50% - 920px);top:50%;translate:0 -50%;width:min(29vw,30rem)}
 .right{right:max(var(--side),50% - 920px);top:50%;translate:0 -50%;width:min(38vw,37rem)}
+.chapter.west{left:max(var(--side),50% - 920px);top:50%;translate:0 -50%;width:min(36vw,37rem)}
 .low{left:max(var(--side),50% - 920px);right:max(var(--side),50% - 920px);bottom:3.5rem}.low h2{max-width:none}
 .crate{display:flex;flex-wrap:wrap;gap:.7rem}.crate legend{margin-bottom:.8rem;font:500 1.0625rem/1 var(--head)}
 .crate label{position:relative;display:block;cursor:pointer}.crate input{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -140,8 +142,8 @@ footer{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem clamp(1.5rem,5v
   .nav nav{display:none}.nav .button{margin-left:auto}.nav{height:4.5rem}
   h1{white-space:normal;top:5.2rem;line-height:.95}h1 i{padding-bottom:.05em}
   .open .lead{bottom:7.4rem}.open .buy{left:0;bottom:2rem}.open .button{width:100%}
-  .scrim.foot,[data-at="4"] .foot{height:52%}.scrim.side{inset:30% 0 0;background:linear-gradient(transparent,var(--black) 42%)}
-  .chapter,.chapter.low{left:max(var(--side),50% - 920px);right:max(var(--side),50% - 920px);top:auto;bottom:2.5rem;translate:none;width:auto;grid-template-columns:1fr;gap:1rem}
+  .scrim.foot,[data-at="4"] .foot{height:52%}.scrim:is(.side,.west){inset:30% 0 0;background:linear-gradient(transparent,var(--black) 42%)}
+  .chapter,.chapter:is(.low,.west){left:max(var(--side),50% - 920px);right:max(var(--side),50% - 920px);top:auto;bottom:2.5rem;translate:none;width:auto;grid-template-columns:1fr;gap:1rem}
   .menubar{height:1.9rem;font-size:.8rem;gap:.9rem;padding:0 .9rem}.menubar svg{width:1rem}.menubar span:not(:last-child){display:none}
   .note{left:38%;top:24%;width:13.5rem;height:10.5rem;border-radius:.7rem}.note p{padding:.1rem 1.1rem;font-size:.95rem;line-height:1.55}.note b{font-size:1.2rem}.lights{padding:.7rem}.lights i{width:.65rem;height:.65rem}
   .hello,ol,dl,footer{grid-template-columns:minmax(0,1fr)}.hello{gap:1.75rem}ol{gap:3rem;margin-top:1.5rem}.pic{height:15rem}.give .disc{top:auto;bottom:-13rem;translate:none;right:-7rem;width:24rem}.give .wrap{padding-bottom:15rem}

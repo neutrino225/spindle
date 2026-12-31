@@ -115,12 +115,12 @@ TEST(motion_nothingJumpsHoweverOftenItIsInterrupted) {
 TEST(motion_repeatedRequestsChangeNothing) { Motion m; CHECK(m.turnRecord(true, true, 0)); CHECK(!m.turnRecord(true, true, 3)); CHECK(m.turnRecord(false, false, 4)); CLOSE(m.spin.ramp, 0, 0); }
 
 TEST(room_listedInOrderWithNames) {
-    auto all = Room::available(rooms()); CHECK(all.size() == 3 && all[0].title() == "Golden Hour" && all[1].title() == "Night City" && all[2].title() == "Lamplight");
-    CHECK(Room::pick("city", all)->id == "city"); CHECK(Room::pick("gone", all)->id == "gold"); CHECK(!Room::pick("city", {}));
+    auto all = Room::available(rooms()); CHECK(all.size() == 3 && all[0].title() == "Golden Hour" && all[1].title() == "Rainy Night" && all[2].title() == "Lamplight");
+    CHECK(Room::pick("dusk", all)->id == "dusk"); CHECK(Room::pick("city", all)->id == "rain"); CHECK(Room::pick("gone", all)->id == "gold"); CHECK(!Room::pick("city", {}));
     for (auto& r : all) CHECK(readFile(r.folder + "/room.jpg").size() > 1000);
 }
 TEST(room_bestExportForTheDisplay) {
-    auto pick = [](int w, int h) { return SceneAssets::best(rooms() + "/city", w, h)->width; };
+    auto pick = [](int w, int h) { return SceneAssets::best(rooms() + "/rain", w, h)->width; };
     CHECK(pick(1920, 1080) == 1920); CHECK(pick(3840, 2160) == 1920); CHECK(pick(2560, 1600) == 2560); CHECK(pick(1920, 1200) == 2560); CHECK(pick(2256, 1504) == 2560); CHECK(pick(3440, 1440) == 1920); CHECK(!SceneAssets::best(rooms() + "/none", 1, 1));
 }
 TEST(room_labelLandsOnTheRecord) {
@@ -394,7 +394,7 @@ static Pen blocks(const LyricsPage& p, const std::string&) {
                 double x = 0, det = t[0] * t[3] - t[1] * t[2]; std::vector<std::pair<double, double>> on; for (char32_t c : decodeUtf8(s)) { if (c != ' ') on.push_back({x + em * 0.05, x + wide(c) - em * 0.05}); x += wide(c); }
                 for (int y = 0; y < m.h; y++) for (int i = 0; i < m.w; i++) { double X = i + 0.5 - t[4], Y = y + 0.5 - t[5], a = (X * t[3] - Y * t[2]) / det, b = (Y * t[0] - X * t[1]) / det; if (b > -em * 0.7 && b < em * 0.2) for (auto& q : on) if (a > q.first && a < q.second) { m.px[size_t(y) * m.w + i] = 255; break; } } }};
 }
-static std::vector<std::shared_ptr<const SceneAssets>> everyRoom() { std::vector<std::shared_ptr<const SceneAssets>> o; for (auto* r : {"city", "gold", "dusk"}) for (auto* s : {"2560x1664", "1920x1080"}) { auto a = SceneAssets::open(rooms() + "/" + r + "/" + s); CHECK(a); if (a) o.push_back(a); } return o; }
+static std::vector<std::shared_ptr<const SceneAssets>> everyRoom() { std::vector<std::shared_ptr<const SceneAssets>> o; for (auto* r : {"rain", "gold", "dusk"}) for (auto* s : {"2560x1664", "1920x1080"}) { auto a = SceneAssets::open(rooms() + "/" + r + "/" + s); CHECK(a); if (a) o.push_back(a); } return o; }
 static Rect inkOf(const Mask& m) { Rect r{m.w, m.h, 0, 0}; for (int y = 0; y < m.h; y++) for (int x = 0; x < m.w; x++) if (m.px[size_t(y) * m.w + x] > 128) r = {std::min(r.x0, x), std::min(r.y0, y), std::max(r.x1, x + 1), std::max(r.y1, y + 1)}; return r; }
 TEST(place_everyRoomHasOneAndItsPictures) {
     for (auto& a : everyRoom()) { CHECK(a->lyrics); if (!a->lyrics) continue; Box b = a->box("lyrics"); auto on = png::read(a->file("lyrics_on.png")); CHECK(on && on->w == b.w && on->h == b.h); if (a->lyrics->finger) { auto f = png::read(a->file("lyrics_fog.png")); CHECK(f && f->w == b.w && f->h == b.h); } }

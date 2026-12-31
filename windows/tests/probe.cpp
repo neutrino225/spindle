@@ -72,7 +72,7 @@ int wmain(int n, wchar_t** v) {
     if (what == L"words" && n > 4) {
         std::string out = narrow(v[2]); bool ok = true; auto read = [](const std::string& p) { return readPicture(p); }; auto cover = readPicture(narrow(v[4]), 720); LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f);
         const std::vector<std::string> lines = {"Every window on the evening train is carrying somebody home", "Leave the lantern on for me", "शाम की खिड़की पर धीमी बारिश गाती है", "شام کی کھڑکی پر ہلکی بارش گاتی ہے", "夜の窓に小さな雨がうたっている", "저녁 창가에 작은 비가 노래한다", "Вечерний дождь поёт в моём окне", "窗外的小雨轻轻唱歌", "Leave 작은 lantern on 夜の雨"};
-        for (std::string room : {"city", "gold", "dusk"}) {
+        for (std::string room : {"rain", "gold", "dusk"}) {
             auto a = SceneAssets::open(narrow(v[3]) + "/" + room + "/1920x1080"); if (!a || !a->lyrics) return 3;
             Compositor c(a); Image d = SongDisplay::draw(Track{"Paper Lanterns", "Nobody", ""}, drawSmooth); Shown s{c.patch(Slot::now, cover.get()), c.label(cover.get()), c.patch(Slot::pile, nullptr), c.patch(Slot::display, &d)};
             Image all = compose(*a, s, ArmMove::last, 0.5, read); Box b = a->box("lyrics"); auto lit = read(a->file("lyrics_on.png")), fog = a->lyrics->finger ? read(a->file("lyrics_fog.png")) : nullptr; ok &= lit != nullptr;
@@ -90,7 +90,7 @@ int wmain(int n, wchar_t** v) {
     if (what == L"setup" && n > 3) {
         std::string out = narrow(v[2]); bool ok = true; const Step all[] = {Step::ready, Step::working, Step::done, Step::failed, Step::remove}; const char* names[] = {"ready", "working", "done", "failed", "remove"};
         for (bool dark : {false, true}) {
-            SetupScene scene; ok &= scene.open(narrow(v[3]) + (dark ? "/city" : "/gold") + "/1920x1080", [](const std::string& p) { return readPicture(p); }, drawSmooth);
+            SetupScene scene; ok &= scene.open(narrow(v[3]) + (dark ? "/rain" : "/gold") + "/1920x1080", [](const std::string& p) { return readPicture(p); }, drawSmooth);
             for (int i = 0; i < 5; i++) {
                 SetupState s; s.step = all[i]; s.version = "1.0.1"; s.progress = 0.42f; s.problem = "Spindle is still open. Quit it from the record icon by the clock, then try again."; s.focus = !i; s.hot = i == 4;
                 scene.arm(s.step == Step::done ? 11 : 0); scene.say(wordsFor(s).display); const float k = 1.5f;

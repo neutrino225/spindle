@@ -1,7 +1,7 @@
-**New in this version: lyrics on Windows, and a heads-up when there's an update.**
+**New in this version: Rainy Night, a new room for late evenings.**
 
-- **Lyrics on Windows:** turn on **Show Lyrics** in Spindle's menu and the words appear in the room, line by line, just like on a Mac. They're off until you turn them on. Then each song's title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a free library, to find its words. It doesn't have every song.
-- **Updates, on Mac and Windows:** about once a day, Spindle asks GitHub if there's a new version. If there is, you'll see a dot on its icon and a line in the menu that opens the download page. Nothing is installed by itself, and you can turn off **Check for Updates** in the menu.
+- **Rainy Night:** a desk lamp shines on the record while rain runs down the window and the city blurs behind it. With **Show Lyrics** on, the glass mists up and the words look written with a fingertip. It takes the place of Night City, so if that was your room, you'll find Rainy Night there instead.
+- **A cleaner Golden Hour:** we wiped the dust off the record, the player and the desk.
 
 **On Mac: download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 
@@ -15,7 +15,7 @@ Updating? Quit Spindle, then drag the new one to Applications and replace the ol
 
 ## Windows (beta)
 
-**Spindle now runs on Windows too.** Download `Spindle-Setup.exe` below and open it. It needs 64-bit Windows 10 (1809 or later) or 11. If Windows warns you about an unknown app, click **More info**, then **Run anyway**.
+Download `Spindle-Setup.exe` below and open it. It needs 64-bit Windows 10 (1809 or later) or 11. If Windows warns you about an unknown app, click **More info**, then **Run anyway**.
 
 We've tested it on Windows with a stand-in for the music player, not yet with the real Spotify or Apple Music, so please [tell us](https://github.com/neutrino225/spindle/issues/new/choose) how it goes.
 

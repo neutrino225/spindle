@@ -103,7 +103,7 @@ final class Deck: @unchecked Sendable {
 @MainActor final class LyricsViewTests: XCTestCase {
     static let resources = CompositorTests.fixtures.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/Spindle/Resources")
     func rooms() throws -> [SceneAssets] {
-        try ["city", "gold", "dusk"].flatMap { r in try ["2560x1664", "1920x1080"].map { try SceneAssets(directory: Self.resources.appendingPathComponent("\(r)/\($0)")) } }
+        try ["rain", "gold", "dusk"].flatMap { r in try ["2560x1664", "1920x1080"].map { try SceneAssets(directory: Self.resources.appendingPathComponent("\(r)/\($0)")) } }
     }
     func rows(_ i: CGImage) -> (top: Int, bottom: Int, left: Int, right: Int)? {
         let d = i.dataProvider!.data! as Data; var t = Int.max, b = -1, l = Int.max, r = -1
@@ -141,7 +141,7 @@ final class Deck: @unchecked Sendable {
             }
             XCTAssertEqual(p.room(avoiding: [CGRect(x: -100, y: -100, width: 4000, height: 4000)]), first, "covered all over: stay put")
             v.frame = CGRect(x: 0, y: 0, width: 1470, height: 956); v.layout(); v.lyrics("one two three four", animated: false); let before = rows(v.words.contents as! CGImage)!
-            v.inTheWay = [CGRect(x: 8, y: 375, width: 360, height: 540)]; v.lyrics("one two three four", animated: false); let after = rows(v.words.contents as! CGImage)!      // two rows of widgets on the left
+            v.inTheWay = [CGRect(x: 8, y: 375, width: p.ink == .finger ? 460 : 360, height: 540)]; v.lyrics("one two three four", animated: false); let after = rows(v.words.contents as! CGImage)!      // widgets on the left, wide enough to reach the words on the window
             if p.ink == .finger { XCTAssertGreaterThan(after.left, before.left) } else { XCTAssertEqual(after.left, before.left, "\(a.directory.path)") }
         }
     }

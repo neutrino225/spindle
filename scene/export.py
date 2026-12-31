@@ -49,10 +49,6 @@ if SCENE!='dusk':        # include the shadows the arm throws, but stop short of
     near=s.rect([s.px(Vector((x,y,z))) for x in(-2.5,2.6) for y in(-2.6,1.9) for z in(0,1.75)],4); base=s.display(B); last=Scene(W,H,SPP,1); d=np.abs(last.display(finish(last.render()))-base).max(-1)
     c=np.cumsum(np.cumsum(np.pad(d,((4,3),(4,3))),0),1); c=np.pad(c,((1,0),(1,0))); d=(c[7:,7:]-c[7:,:-7]-c[:-7,7:]+c[:-7,:-7])[:H,:W]/49; m_=np.zeros((H,W),bool); x,y,w,h=near; m_[y:y+h,x:x+w]=d[y:y+h,x:x+w]>5/255
     ys,xs=np.nonzero(m_); x0,y0,x1,y1=min(r[0],xs.min()-8),min(r[1],ys.min()-8),max(r[0]+r[2],xs.max()+9),max(r[1]+r[3],ys.max()+9)
-    if 'now' in meta['quads']:
-        c0,c1=(f(p[0] for p in meta['quads']['now']) for f in(min,max))
-        if c0>r[0]: x1=min(x1,int(c0)-3)
-        else: x0=max(x0,int(c1)+4)
     r=[int(max(x0,0)),int(max(y0,0)),int(min(x1,W)-max(x0,0)),int(min(y1,H)-max(y0,0))]; print('ARM area',r,flush=True)
 r=meta['rects']['arm']=clear(r)
 R=meta['rects']
@@ -62,6 +58,9 @@ for a_ in R:             # pieces are opaque, so one must never cut into another
             o=[min(R[a_][i]+R[a_][i+2],R[b_][i]+R[b_][i+2])-max(R[a_][i],R[b_][i]) for i in(0,1)]
             if min(o)>0: print('OVERLAP',a_,b_,o,flush=True)
 json.dump(meta,open(os.path.join(D,'scene.json'),'w'),indent=1); print('DONE label',flush=True)
-Y,X=np.mgrid[0:r[3],0:r[2]]; fe=np.clip(np.minimum.reduce([X,Y,r[2]-1-X,r[3]-1-Y])/8,0,1)
+Y,X=np.mgrid[0:r[3],0:r[2]]; edge=np.minimum.reduce([X,Y,r[2]-1-X,r[3]-1-Y]).astype(float)
+if 'now' in meta['quads']:      # clear where the cover stands, so the arm's shadow can run on below it
+    M=homography(meta['quads']['now']); u,v=uv(M,r); c=np.array(meta['quads']['now']); cw,ch=np.ptp(c[:,0]),np.ptp(c[:,1]); edge=np.minimum(edge,np.maximum.reduce([-u*cw,(u-1)*cw,-v*ch,(v-1)*ch])-3)
+fe=np.clip(edge/8,0,1)
 for i in range(12):
     s=Scene(W,H,max(48,SPP//2),i/11); im=new('a',s.display(lit(r,s.render(r))),alpha=fe); im.filepath_raw=os.path.join(D,f'arm_{i:02d}.png'); im.file_format='PNG'; im.save(); print('DONE arm',i,flush=True)

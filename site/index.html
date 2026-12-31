@@ -16,8 +16,8 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg">
-<link rel="preload" as="image" href="img/city/base.webp" media="(min-width:761px)" fetchpriority="high">
-<link rel="preload" as="image" href="img/city/base-small.webp" media="(max-width:760px)" fetchpriority="high">
+<link rel="preload" as="image" href="img/rain/base.webp" media="(min-width:761px)" fetchpriority="high">
+<link rel="preload" as="image" href="img/rain/base-small.webp" media="(max-width:760px)" fetchpriority="high">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -34,14 +34,14 @@
   <div class="view" id="view" data-at="0">
     <div class="lens" id="lens">
       <div class="stage" id="stage" aria-hidden="true">
-        <picture><source media="(max-width:760px)" srcset="img/city/base-small.webp"><img id="base" src="img/city/base.webp" width="1920" height="1248" alt=""></picture>
+        <picture><source media="(max-width:760px)" srcset="img/rain/base-small.webp"><img id="base" src="img/rain/base.webp" width="1920" height="1248" alt=""></picture>
         <div class="layer" id="now"></div>
         <div id="glass"></div>
         <canvas id="display" width="1424" height="104"></canvas>
         <div class="layer" id="arm"></div>
         <div id="plane"><div id="label"></div></div>
-        <img class="layer" id="shade" src="img/city/shade.webp" alt="">
-        <svg id="ring" viewBox="0 0 1920 1248"><mask id="under-arm"><path d="M0 0H1920V1248H0z" fill="#fff"/><path d="M1083 775 934 870" stroke="#000" stroke-width="15"/></mask><g mask="url(#under-arm)"><path d="M848 791a197 59 0 1 1-.1 0" pathLength="1"/></g></svg>
+        <img class="layer" id="shade" src="img/rain/shade.webp" alt="">
+        <svg id="ring" viewBox="0 0 1920 1248"><mask id="under-arm"><path d="M0 0H1920V1248H0z" fill="#fff"/><path d="M1095 762 940 862" stroke="#000" stroke-width="15"/></mask><g mask="url(#under-arm)"><path d="M829 782a199 57 0 1 1-.1 0" pathLength="1"/></g></svg>
         <div id="edge"></div>
       </div>
       <div class="desk" id="desk">
@@ -52,7 +52,7 @@
         </div>
       </div>
     </div>
-    <div class="scrim top"></div><div class="scrim foot"></div><div class="scrim side"></div>
+    <div class="scrim top"></div><div class="scrim foot"></div><div class="scrim side"></div><div class="scrim west"></div>
 
     <div class="open wrap on" data-chapter="0">
       <h1><span><i>Put a record on.</i></span></h1>
@@ -68,7 +68,7 @@
       <p>Start a song in Spotify or Apple Music and the arm swings over. Pause, and it lifts away.</p>
       <button class="button line" id="play" type="button">Lift the needle</button>
     </div>
-    <div class="chapter right" data-chapter="3">
+    <div class="chapter west" data-chapter="3">
       <h2>Your album comes out of its sleeve.</h2>
       <p>The cover leans beside the player and becomes the label on the record, lit by the same lamp.</p>
       <fieldset class="crate" id="crate"><legend>Put on another one</legend></fieldset>

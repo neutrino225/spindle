@@ -3,20 +3,20 @@ import XCTest
 
 @MainActor final class SceneChoiceTests: XCTestCase {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("scenes-\(UUID().uuidString)")
-    override func setUpWithError() throws { for d in ["gold/640x416", "city/640x416", "dusk/640x416", "extra/640x416", "empty"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true) } }
+    override func setUpWithError() throws { for d in ["gold/640x416", "rain/640x416", "dusk/640x416", "extra/640x416", "empty"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true) } }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
 
     func testListsScenesInAFixedOrderWithNames() {
         let all = SceneChoice.available(in: root)
-        XCTAssertEqual(all.map(\.id), ["gold", "city", "dusk", "extra"], "known scenes first, folders without pictures left out")
-        XCTAssertEqual(all.prefix(3).map(\.title), ["Golden Hour", "Night City", "Lamplight"])
+        XCTAssertEqual(all.map(\.id), ["gold", "rain", "dusk", "extra"], "known scenes first, folders without pictures left out")
+        XCTAssertEqual(all.prefix(3).map(\.title), ["Golden Hour", "Rainy Night", "Lamplight"])
     }
     func testKeepsTheSavedSceneAndFallsBackWhenItIsGone() {
         let all = SceneChoice.available(in: root)
-        XCTAssertEqual(SceneChoice.pick("city", from: all)?.id, "city"); XCTAssertEqual(SceneChoice.pick("removed", from: all)?.id, "gold")
+        XCTAssertEqual(SceneChoice.pick("dusk", from: all)?.id, "dusk"); XCTAssertEqual(SceneChoice.pick("city", from: all)?.id, "rain", "Night City became Rainy Night"); XCTAssertEqual(SceneChoice.pick("removed", from: all)?.id, "gold")
         XCTAssertEqual(SceneChoice.pick(nil, from: all)?.id, "gold"); XCTAssertNil(SceneChoice.pick("city", from: []))
     }
-    /// Night City has neither a leaning cover nor a pile.
+    /// A room may have neither a leaning cover nor a pile.
     func testSceneWithoutCoversShowsOnlyTheLabel() throws {
         let from = CompositorTests.fixtures.appendingPathComponent("640x416"), to = root.appendingPathComponent("bare")
         try FileManager.default.copyItem(at: from, to: to); let j = to.appendingPathComponent("scene.json")

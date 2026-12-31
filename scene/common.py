@@ -2,7 +2,7 @@ import bpy, os, runpy, numpy as np
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 HERE=os.path.dirname(os.path.abspath(__file__)); TMP=os.path.join(HERE,'out'); os.makedirs(TMP,exist_ok=True)
-SCENE=os.environ.get('SCENE','dusk'); RES=os.path.join(os.environ.get('RES') or os.path.join(HERE,'..','app','Sources','Turntable','Resources'),SCENE)
+SCENE=os.environ.get('SCENE','dusk'); RES=os.path.join(os.environ.get('RES') or os.path.join(HERE,'..','app','Sources','Spindle','Resources'),SCENE)
 import sys; sys.path.insert(0,HERE); from finish import finish
 SLOTS={'now':('nowf',(3.15-.015)/2),'pile':('s2f',(3.0-.015)/2),'label':('label',.52)}; ARTMAT={'now':'now','pile':'s2','label':'label','display':'display'}
 def pixels(im): a=np.empty(len(im.pixels),np.float32); im.pixels.foreach_get(a); return a.reshape(im.size[1],im.size[0],-1)[...,:3].astype(np.float64)

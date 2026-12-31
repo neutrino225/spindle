@@ -38,6 +38,6 @@ base = load(D+'/base.png'); r = J['rects']['display']; x, y, w, h = r; db, dl = 
 save(small(base), 'base.jpg', 80); r = J['rects']['now']; M = hom(J['quads']['now']); nb, nl = f16('now_base', r), f16('now_light', r)
 for i, a in enumerate(arts):
     save(small(look(nb+nl*warp(M, r, lin(a)))), f'cover{i}.jpg', 84); s = lin(a).reshape(256, 4, 256, 4, 3).mean((1, 3)); save(look(np.array(J['labelMeanBlack'])+np.array(J['labelMeanLight'])*s), f'label{i}.jpg', 86)
-save(small(load(D+'/label_fixed.png', 4)), 'shade.png'); arm = np.concatenate([small(load(f'{D}/arm_{i:02d}.png')) for i in (0, 1, 3, 5, 7, 9, 11)], 0); save(arm, 'arm.jpg', 82)
+save(small(load(D+'/label_fixed.png', 4)), 'shade.png'); arm = np.concatenate([small(load(f'{D}/arm_{i:02d}.png', 4)) for i in (0, 1, 3, 5, 7, 9, 11)], 0); save(arm, 'arm.png')
 d = J['rects']['display']; q = np.array(J['quads']['display']); c = q.mean(0); cx, cy = int(c[0]-d[0]), int(c[1]-d[1]); b0, l0 = db[cy-2:cy+3, cx-20:cx+20].mean((0, 1)), dl[cy-2:cy+3, cx-20:cx+20].mean((0, 1)); hexa = lambda c: '#'+''.join(f'{int(round(v*255)):02x}' for v in np.clip(look(c[None])[0], 0, 1))
 json.dump({'now': box(J['rects']['now']), 'arm': box(J['rects']['arm']), 'shade': box(J['rects']['label']), 'label': quad(J['quads']['label']), 'display': quad(J['quads']['display']), 'lit': hexa(b0+l0), 'dim': hexa(b0+l0*.045)}, open(O+'/scene.json', 'w')); print('SITE', SC, open(O+'/scene.json').read())

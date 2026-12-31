@@ -12,7 +12,7 @@
 [![Release](https://img.shields.io/github/v/release/neutrino225/spindle?color=7f372b)](https://github.com/neutrino225/spindle/releases/latest)
 ![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-1f0e0b)
 
-<img src="docs/night-city.jpg" alt="A turntable by a window at night, with Bill Withers' Just As I Am on a stand beside it and the song title glowing on its front">
+<img src="docs/rainy-night.jpg" alt="A turntable under a desk lamp by a rainy window at night, with Bill Withers' Just As I Am beside it and the song title glowing on its front">
 
 </div>
 
@@ -24,11 +24,11 @@ Press play and the needle drops. Your album leans beside the player and becomes 
 |:---:|:---:|
 | ![The turntable in low evening sun](docs/golden-hour.jpg) | ![The turntable beside a glowing lamp](docs/lamplight.jpg) |
 
-Night City is the one at the top. Switch any time from Spindle's icon in the menu bar.
+Rainy Night is the one at the top. Switch any time from Spindle's icon in the menu bar.
 
 ## Lyrics
 
-Turn on **Show Lyrics** in the menu and the words appear in the room, line by line: written on a misted window in Night City, and as light on the desk or wall in Golden Hour and Lamplight. On a Mac they move aside for your widgets. Songs without timed lyrics show none. Many languages work, and Hindi, Punjabi, Urdu and other South Asian songs are shown in English letters when the library has them that way.
+Turn on **Show Lyrics** in the menu and the words appear in the room, line by line: written on the misted window in Rainy Night, and as light on the desk or wall in Golden Hour and Lamplight. On a Mac they move aside for your widgets. Songs without timed lyrics show none. Many languages work, and Hindi, Punjabi, Urdu and other South Asian songs are shown in English letters when the library has them that way.
 
 ## Install
 

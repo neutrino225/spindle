@@ -40,9 +40,9 @@ private:
         for (int i = 0; i < h->FileHeader.NumberOfSections; i++) end = std::max(end, size_t(s[i].PointerToRawData) + s[i].SizeOfRawData);
         return end;
     }
-    /// Golden Hour by day, Night City by night, straight out of the pack or from the installed app.
+    /// Golden Hour by day, Rainy Night by night, straight out of the pack or from the installed app.
     void openRoom() {
-        files.clear(); std::string room = std::string("Scenes/") + (dark ? "city" : "gold") + "/1920x1080";
+        files.clear(); std::string room = std::string("Scenes/") + (dark ? "rain" : "gold") + "/1920x1080";
         if (!pack) { scene.open(narrow(programFolder().c_str()) + "/" + room, [](const std::string& p) { return readPicture(p); }, drawSmooth); }
         else {
             Mapped::elsewhere = [this](const std::string& p) -> const std::vector<uint8_t>* {

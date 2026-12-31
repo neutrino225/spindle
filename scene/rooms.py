@@ -1,4 +1,4 @@
-"""Window rooms built around the turntable. SCENE=city or SCENE=gold."""
+"""Window rooms built around the turntable. SCENE=rain or SCENE=gold."""
 import bpy, math, os
 import numpy as np
 from mathutils import Vector
@@ -93,114 +93,88 @@ def apply(name, g):
             if o.name==n or o.name.startswith(n+'.'): o.data.materials[0]=m
     def model(name):
         before=set(D.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(AS,name,name+'.gltf')); return [o for o in D.objects if o not in before]
-    def desklamp(x,y,at,scale,power,spot,z=.12):                          # worn articulated lamp, repainted black, on a round foot
+    def desklamp(x,y,at,scale,power,spot,z=.12,flip=1,out=.30,open_=.13):                          # worn articulated lamp, repainted black, on a round foot
         o=model('desk_lamp_arm_01')[0]; me=o.data; li=[i for i,m in enumerate(me.materials) if m.name.startswith('desk_lamp_arm_01_light')][0]
         ids={v for q in me.polygons if q.material_index==li for v in q.vertices}; pts=[me.vertices[i].co.copy() for i in ids]; c=sum(pts,Vector())/len(pts)
-        o.rotation_mode='XYZ'; yaw=math.atan2(at[1]-y,at[0]-x)-math.atan2(c.y,c.x); o.rotation_euler=(0,0,yaw); o.scale=(scale,)*3; o.location=(x,y,z); bpy.context.view_layer.update(); bl=o.matrix_world@c
+        o.rotation_mode='XYZ'; yaw=math.atan2(at[1]-y,at[0]-x)-math.atan2(c.y*flip,c.x); o.rotation_euler=(0,0,yaw); o.scale=(scale,scale*flip,scale); o.location=(x,y,z); bpy.context.view_layer.update(); bl=o.matrix_world@c
         m=me.materials[1-li]; t=m.node_tree; b=next(n for n in t.nodes if n.type=='BSDF_PRINCIPLED'); src=b.inputs['Base Color'].links[0].from_socket
         sp=G.N(t,'ShaderNodeSeparateColor',mode='HSV'); t.links.new(src,sp.inputs[0]); mr=G.N(t,'ShaderNodeMapRange'); mr.inputs[1].default_value=.55; mr.inputs[2].default_value=.75; t.links.new(sp.outputs[1],mr.inputs[0])
         mx=G.N(t,'ShaderNodeMix',data_type='RGBA'); mx.inputs[7].default_value=(.014,.014,.015,1); t.links.new(mr.outputs[0],mx.inputs[0]); t.links.new(src,mx.inputs[6]); t.links.new(mx.outputs[2],b.inputs['Base Color'])
         me.materials[li]=G.emit('glowbulb',(1,.60,.27),42)
         ft,t,b=G.mat('foot',(.013,.013,.014),.36,.3); G.noisebump(t,b,16,.06,.01); G.lathe('foot',[(1e-4,0),(.80,0),(.85,.03),(.85,.13),(.80,.19),(.30,.24),(.24,.30),(.20,.62),(.16,.66),(1e-4,.66)],ft,(x,y,0),seg=160)
         d=(Vector(at)-bl).normalized(); print('LAMP bulb',tuple(round(v,2) for v in bl)); G.light('POINT',tuple(bl+d*.12),power,(1,.55,.23),shadow_soft_size=.16)
-        if spot: G.light('SPOT',tuple(bl+d*.30),spot,(1,.61,.29),at,shadow_soft_size=.13,spot_size=math.radians(84),spot_blend=.8)
+        if spot: G.light('SPOT',tuple(bl+d*out),spot,(1,.61,.29),at,shadow_soft_size=open_,spot_size=math.radians(84),spot_blend=.8)
         return bl
-    def dust(n,x0,x1,y0,y1,z,r=.0065):                                   # tiny specks that catch the light
-        v=[];f=[]
-        for _ in range(n):
-            x,y=rng.uniform(x0,x1),rng.uniform(y0,y1); q=r*rng.lognormal(0,.45); a=rng.uniform(0,pi); e=rng.uniform(1,1)*(4 if rng.random()<.08 else 1); k=len(v)
-            for u,w_ in((-1,-1),(1,-1),(1,1),(-1,1)): v.append((x+q*(u*e*math.cos(a)-w_*math.sin(a)),y+q*(u*e*math.sin(a)+w_*math.cos(a)),z+rng.uniform(.001,.004)))
-            f.append((k,k+1,k+2,k+3))
-        G.obj('dust',v,f,dustm)
-    dustm=G.mat('dustm',(.55,.51,.45),1)[0]
+    def dimled():                                                        # the power light washes out to a pale spot at full strength
+        for n in D.materials['led'].node_tree.nodes:
+            if 'Emission Strength' in n.inputs: n.inputs['Emission Strength'].default_value=1.2
+            elif n.type=='EMISSION': n.inputs['Strength'].default_value=1.2
 
     def wearplate():
         t=G.CREAM.node_tree; b=t.nodes['Principled BSDF']; co=G.N(t,'ShaderNodeTexCoord'); ns=G.N(t,'ShaderNodeTexNoise'); ns.inputs['Scale'].default_value=1.7; ns.inputs['Detail'].default_value=10; ns.inputs['Roughness'].default_value=.68; mr=G.N(t,'ShaderNodeMapRange'); mr.inputs[1].default_value=.3; mr.inputs[2].default_value=.7; mr.inputs[3].default_value=.26; mr.inputs[4].default_value=.52
         t.links.new(co.outputs['Object'],ns.inputs['Vector']); t.links.new(ns.outputs[0],mr.inputs[0]); t.links.new(mr.outputs[0],b.inputs['Roughness']); bn=G.N(t,'ShaderNodeTexNoise'); bn.inputs['Scale'].default_value=.9; bn.inputs['Detail'].default_value=12; bn.inputs['Roughness'].default_value=.72; t.links.new(co.outputs['Object'],bn.inputs['Vector']); br=G.ramp(t,[(.34,(.40,.345,.265)),(.50,(.54,.488,.40)),(.68,(.60,.55,.465))]); t.links.new(bn.outputs[0],br.inputs[0]); t.links.new(br.outputs[0],b.inputs['Base Color'])
 
     if name=='rain':
-        # city: haze, buildings with lit windows, street lights
-        h,w=1100,2200; y,x=np.mgrid[0:h,0:w]; v=y/h
-        a=G.lerp((.016,.070,.082),(.003,.015,.023),np.clip(v*1.15,0,1)); a+=np.exp(-((x-1500)/420)**2-((v-.42)/.20)**2)[...,None]*np.array((.012,.062,.066))
-        for layer,(cnt,lo,hi,haze) in enumerate([(34,.42,.80,.62),(26,.30,.62,.34),(15,.18,.42,.12)]):
-            for _ in range(cnt):
-                x0=int(rng.integers(-60,w)); bw=int(rng.integers(50,170)); top=int(h*rng.uniform(lo,hi)); x1=min(w,x0+bw); x0=max(0,x0)
-                if x1-x0<20: continue
-                a[:top,x0:x1]=np.array((.012,.046,.053))*haze*(.55+.45*np.linspace(1,.3,top))[:,None,None]+.001; litp=rng.uniform(.03,.22); tint=np.array([(1,.55,.20),(1,.72,.40),(.55,.95,1)][rng.integers(3)])
-                for wy in range(12,top-10,15):
-                    for wx in range(x0+6,x1-8,12):
-                        if rng.random()<litp: a[wy:wy+7,wx:wx+6]=tint*rng.uniform(.10,.9)
-        near=np.zeros_like(a); pal=[(1,.42,.10),(1,.55,.18),(1,.30,.08),(.10,.90,.80),(.20,.75,.95),(1,.12,.06)]
-        for _ in range(40):
-            cx,cy=int(rng.normal(1430,430)),int(h*np.clip(rng.normal(.27,.085),.08,.6))
-            if 4<cx<w-4: near[cy-2:cy+3,cx-2:cx+3]+=np.array(pal[rng.choice(6,p=[.28,.24,.12,.14,.12,.10])])*rng.uniform(6,12)*rng.choice([.6,1,1.8,4.2])
-        a=blur(a,8)+blur(near,21)+blur(blur(near,60),60)*1.6
-        view(a,42,21,(1.5,15,6.6),1.5)
-        # window: dark painted timber, one wide post
-        fr=G.wood('frame',[(.2,(.018,.012,.009)),(.55,(.040,.026,.018)),(.85,(.075,.047,.030))],1.2,.42,axis='y')
-        X0,X1,XM=-7.4,9.4,1.55; YW=3.3
-        for xx,ww in((X0,.55),(X1,.55),(XM,.42)): G.box('post',(ww,.42,14),fr,(xx,YW,7.3),bev=.035); G.box('bead',(ww+.20,.16,14),fr,(xx,YW+.02,7.3),bev=.03)
-        G.box('rail',(18,.42,.42),fr,(1,YW,.92),bev=.035); G.box('railb',(18,.16,.62),fr,(1,YW+.02,.98),bev=.03)
-        sill=G.wood('sill',[(.2,(.035,.017,.009)),(.5,(.085,.040,.020)),(.85,(.15,.075,.038))],.8,.40); G.box('sill',(20,.95,.16),sill,(1,2.95,.66),bev=.04); G.box('apron',(20,.12,.7),sill,(1,3.35,.32),bev=.01)
-        pane(17,13,(1,3.33,7.2),.075)
-        # rain: solid drops on the glass
-        gm,t,b=G.mat('water',(1,1,1),0,Transmission_Weight=1.0,IOR=1.33); lp=G.N(t,'ShaderNodeLightPath'); tr=G.N(t,'ShaderNodeBsdfTransparent'); mx=G.N(t,'ShaderNodeMixShader'); t.links.new(lp.outputs['Is Shadow Ray'],mx.inputs[0]); t.links.new(b.outputs[0],mx.inputs[1]); t.links.new(tr.outputs[0],mx.inputs[2]); t.links.new(mx.outputs[0],t.nodes['Material Output'].inputs[0])
-        cap=[(1e-4,.55)]+[(math.sin(q),.55*math.cos(q)) for q in np.linspace(.15,pi/2,9)]+[(1e-4,0)]
-        proto=G.lathe('dropp',cap[::-1],gm,(0,0,-50),seg=20); me=proto.data
-        def bead(x,z,r,st=1.12): o=D.objects.new('drop',me); S.collection.objects.link(o); o.location=(x,3.325,z); o.rotation_euler=(pi/2,0,rng.uniform(-.25,.25)); o.scale=(r,r*st,r*.75)
-        for _ in range(3600): bead(rng.uniform(-6.5,8.9),rng.uniform(1.3,9.5),float(np.clip(rng.lognormal(-4.05,.45),.008,.05)))
-        for _ in range(330): bead(rng.uniform(-6.5,8.9),rng.uniform(1.3,9.5),rng.uniform(.035,.075),rng.uniform(1.05,1.4))
-        for _ in range(17):
-            px,pz=rng.uniform(-6.3,8.7),rng.uniform(1.6,7.5); bead(px,pz,rng.uniform(.06,.085),1.5); q=px
-            for k in range(int(rng.integers(12,40))):
-                q+=rng.normal(0,.016)
-                if rng.random()<.6: bead(q,pz+.14+k*.11+rng.uniform(-.05,.05),rng.uniform(.008,.024)*(1-.4*k/40),1.6)
-        # desk and things
-        G.box('desk',(40,13,.8),G.wood('deskr',[(.2,(.040,.016,.008)),(.5,(.100,.042,.019)),(.85,(.17,.078,.036))],.7,.30,coat=.3),(0,-3.1,-.4),bev=.05)
-        vel,t,b=G.mat('velvet',(.020,.032,.034),.95); b.inputs['Sheen Weight'].default_value=.5; G.noisebump(t,b,30,.2,.01); curtain(-8.2,-5.35,2.55,-.2,13,vel,5,.22)
-        lamp(-4.15,1.35,(-2.62,.93,3.72),(-.35,-.15,1.1),520,(.022,.030,.030))
-        place('now',(4.55,1.75,.02+1.575*math.sin(math.radians(76))),(math.radians(76),0,-.20))
-        for i,(px,py,r) in enumerate([(-4.55,-1.75,.30),(-4.42,-1.85,.05),(-4.50,-1.80,.16)]): place(f's{i}',(px,py,.026+i*.05),(0,0,r))
-        mug(3.35,-1.35,-.5,(.34,.38,.36))
-        cov=G.light('AREA',(-1.2,-4.2,5.2),150,(1,.66,.36),(4.5,1.6,1.6),size=1.2); only=D.collections.new('cover'); [only.objects.link(o) for o in D.objects['now'].children]; cov.light_linking.receiver_collection=only
-        G.light('AREA',(3,3.0,6.5),130,(.16,.72,.85),(1,-1.5,.6),size=6); sky=S.collection.objects[-1]; sky.visible_glossy=sky.visible_transmission=False
-        G.light('AREA',(4,-9,6),46,(.55,.80,.90),(2,0,1.2),size=4); G.rim.location=(1.2,3.0,3.6); G.rim.data.color=(.35,.85,.95); G.rim.data.energy=70
-        world((.02,.05,.06),.35); camera((-1.6,-14.6,6.0),(.55,.6,2.35),42,(.2,-.7,1.1),.20); return .35
-
-    if name=='city':
-        # the view: a real night photograph of Manhattan (Luca Bravo, CC0), cropped clear of shop signs
+        # the view: the streets of the same Manhattan photograph (Luca Bravo, CC0), far out of focus
         im=D.images.load(os.path.join(AS,'city','city.jpg')); W_,H_=im.size; a=np.empty(W_*H_*4,np.float32); im.pixels.foreach_get(a); a=a.reshape(H_,W_,4)[...,:3].astype(np.float64); D.images.remove(im)
-        PH=19.2; hz=.63; zh=2.52; z0=zh-hz*PH; cut=int(max(0,(-3.2-z0)/PH)*H_); a=a[cut:,:int(W_*.785)]
-        a=np.where(a<=.04045,a/12.92,((a+.055)/1.055)**2.4); lum=a.max(-1,keepdims=True); a=a*(1.0+1.5*lum**1.5)                  # give lit windows back their real brightness
-        hh,ww=a.shape[:2]; q0=int(.71*H_)-cut; q1,q2=int(.598*W_),int(.628*W_); m_=a[q0:,q1:q2]; red=np.clip((m_[...,:1]-m_[...,1:2]*1.6)*6,0,1); a[q0:,q1:q2]=m_*(1-red)+red*m_.max(-1,keepdims=True)*np.array((.62,.56,.48))   # red mast lights to warm white
-        vz=(np.arange(hh)+cut)/H_; haze=np.exp(-np.abs(vz-hz)/.055)[:,None,None]*np.array((.030,.022,.018))+np.clip(vz-hz,0,1)[:,None,None]*np.array((.010,.018,.034))
-        a=.94*blur(a,2)+.07*blur(a,42)+haze; pw=PH*W_/H_*.785; ph=PH*hh/H_; view(a,pw,ph,(2.03,13,z0+PH*cut/H_+ph/2),1.15)
-        # tall black sash windows in old paint
-        fr,t,b=G.mat('blackpaint',(.030,.030,.033),.36); b.inputs['Coat Weight'].default_value=.25; G.noisebump(t,b,4,.22,.03); YW=3.3
-        for xx,wd in((-6.5,.80),(1.55,.95),(9.6,.80)):
-            G.box('post',(wd,.55,16),fr,(xx,YW,7),bev=.05)
-            for sgn in(-1,1): G.box('stile',(.20,.30,16),fr,(xx+sgn*(wd/2+.08),YW+.06,7),bev=.03)
-        G.box('meet',(16.4,.30,.24),fr,(1.55,YW+.04,5.35),bev=.03); G.box('meet',(16.4,.16,.10),fr,(1.55,YW-.06,5.22),bev=.02)
-        G.cyl('latch',.16,.09,G.BRASS,(-2.5,YW-.14,5.46),bev=.02); G.box('latcharm',(.42,.07,.06),G.BRASS,(-2.36,YW-.14,5.58),(0,0,.3),.02)
-        G.box('rail',(17,.45,.46),fr,(1.55,YW,.92),bev=.04); G.box('sill',(26,.95,.16),fr,(1.55,2.95,.64),bev=.045); G.box('apron',(26,.12,.7),fr,(1.55,3.3,.3),bev=.01)
-        wl,t,b=G.mat('plaster',(.060,.056,.054),.88); G.noisebump(t,b,3.5,.5,.05)
-        for xx in(-12.9,16): G.box('side',(12,.3,16),wl,(xx,YW+.05,7),bev=0)
-        pane(16.4,14,(1.55,3.40,7.4),.05)
-        gm,t,b=G.mat('smudge',(.55,.60,.66),1); ot=t.nodes['Material Output']; tr=G.N(t,'ShaderNodeBsdfTransparent'); mx=G.N(t,'ShaderNodeMixShader'); co=G.N(t,'ShaderNodeTexCoord'); ns=G.N(t,'ShaderNodeTexNoise'); ns.inputs['Scale'].default_value=.8; ns.inputs['Detail'].default_value=10; ns.inputs['Roughness'].default_value=.7
-        rr=G.ramp(t,[(.48,(0,0,0)),(.80,(.045,.045,.045))]); L=t.links.new; L(co.outputs['Object'],ns.inputs['Vector']); L(ns.outputs[0],rr.inputs[0]); L(rr.outputs[0],mx.inputs[0]); L(tr.outputs[0],mx.inputs[1]); L(b.outputs[0],mx.inputs[2]); L(mx.outputs[0],ot.inputs[0]); G.plane('smudge',16.4,14,gm,(1.55,3.37,7.4),(pi/2,0,0))
-        # bare worn desk, turntable in real walnut
-        G.box('desk',(40,13,.8),scan('deskc','wood_table_worn',7.5,(.92,.86,.80),1.15,.82,(.20,.55),rot=(0,0,.55),flat=True,coat=.12,bump=.22),(0,-3.1,-.4),bev=.05)
-        use('plinth',scan('walnutc','walnut_veneer_02',4.2,(.80,.62,.48),.42,1.0,(.28,.55),coat=.15,bump=.10))
-        wearplate()
-        dust(700,-8,9,-7,2.3,.001,.0032); dust(70,-2.25,2.25,-1.7,1.7,.862,.003); dust(60,-1.45,.6,-1.0,1.0,1.106,.0026)
-        desklamp(4.05,1.15,(-.40,-.45,.8),6.6,130,4300)
+        a=a[:int(.70*H_),int(.37*W_):]; a=a[::2,::2]; a=np.where(a<=.04045,a/12.92,((a+.055)/1.055)**2.4); hh,ww=a.shape[:2]
+        g_=a.mean(-1,keepdims=True); a=np.maximum(g_+(a-g_)*1.55,0); lum=a.max(-1,keepdims=True); pts=a*np.clip((lum-.42)/.4,0,1)      # lit windows and signs
+        warm=(a[...,:1]>a[...,2:])*1.; pts=pts*(warm*np.array((1.15,.72,.34))+(1-warm)*np.array((.42,.92,1.0)))
+        r2=np.random.default_rng(4); few=np.zeros_like(a); yy,xx=np.nonzero(lum[...,0]>.5); pick=r2.choice(len(yy),130,replace=False)       # and the few that shine straight at us
+        for q in pick: y_,x_=yy[q],xx[q]; c=a[y_,x_]; c=(1,.50,.16) if c[0]>c[2] and r2.random()<.75 else (c/c.max())**1.6; few[max(0,y_-1):y_+2,max(0,x_-1):x_+2]+=np.array(c)*r2.lognormal(1.35,.75)
+        vz=np.arange(hh)[:,None,None]/hh; mistc=np.array((.0035,.0105,.0140))*(.45+1.5*np.exp(-((vz-.80)/.25)**2))
+        a=.075*blur(a,16)+.20*blur(pts,20)+blur(few,24)*2.6+.05*blur(blur(a*.3+few*1.4,75),75)+mistc
+        PW=33.; view(a,PW,PW*hh/ww,(2.6,15,3.6),1.5)
+        # an old timber window: layers of dark green paint, worn at the edges
+        fr,_t,_b=G.mat('greenpaint',(.030,.060,.050),.34); _b.inputs['Coat Weight'].default_value=.3; G.noisebump(_t,_b,4.5,.28,.03); YW=3.3
+        for xx_,wd in((-7.2,.80),(2.35,.62),(10.6,.80)):
+            G.box('post',(wd,.50,16),fr,(xx_,YW,7),bev=.045)
+            for sgn in(-1,1): G.box('stile',(.17,.28,16),fr,(xx_+sgn*(wd/2+.07),YW+.08,7),bev=.03)
+        G.box('rail',(20,.42,.40),fr,(1.7,YW+.02,.94),bev=.045); G.box('bead',(20,.16,.12),fr,(1.7,YW+.02,1.19),bev=.03); G.box('sill',(28,1.05,.15),fr,(1.7,2.92,.66),bev=.05); G.box('apron',(28,.12,.7),fr,(1.7,3.3,.3),bev=.01)
+        G.cyl('latch',.10,.10,G.BRASS,(2.35,YW-.24,3.7),(pi/2,0,0),bev=.02); G.box('latcharm',(.09,.07,.62),G.BRASS,(2.35,YW-.36,3.45),(0,.10,0),.03)
+        # the glass, with the rain on it
+        import rain; x0,x1,z0,z1=-6.8,10.2,.95,9.4; n_,m_,f_=rain.water(x0,x1,z0,z1,os.path.join(G.OUT,'out','cache')); h_,w_=m_.shape
+        def data(nm,rgb,al):
+            i=D.images.new(nm,w_,h_,float_buffer=True,alpha=True); i.colorspace_settings.name='Non-Color'; i.alpha_mode='CHANNEL_PACKED'; px=np.ones((h_,w_,4),np.float32); px[...,:3]=rgb; px[...,3]=al; i.pixels.foreach_set(px.ravel()); i.update(); return i
+        gl=D.materials.new('wetglass'); gl.use_nodes=True; t=gl.node_tree; t.nodes.remove(t.nodes['Principled BSDF']); L=t.links.new
+        ti=t.nodes.new('ShaderNodeTexImage'); ti.image=data('water',n_,m_); tf=t.nodes.new('ShaderNodeTexImage'); tf.image=data('mistmap',np.repeat(f_[...,None],3,-1),1)
+        clear=G.N(t,'ShaderNodeBsdfTransparent'); lens=G.N(t,'ShaderNodeBsdfRefraction'); lens.inputs['IOR'].default_value=1.40; lens.inputs['Roughness'].default_value=0; L(ti.outputs[0],lens.inputs['Normal'])
+        body=G.N(t,'ShaderNodeMixShader'); L(ti.outputs[1],body.inputs[0]); L(clear.outputs[0],body.inputs[1]); L(lens.outputs[0],body.inputs[2])
+        hazy=G.N(t,'ShaderNodeBsdfRefraction'); hazy.inputs['IOR'].default_value=1.01; hazy.inputs['Roughness'].default_value=1; milk=G.N(t,'ShaderNodeBsdfDiffuse'); milk.inputs[0].default_value=(.50,.56,.60,1)
+        thru=G.N(t,'ShaderNodeBsdfTranslucent'); thru.inputs[0].default_value=(.75,.80,.82,1); ha=G.N(t,'ShaderNodeMixShader'); ha.inputs[0].default_value=.05; L(thru.outputs[0],ha.inputs[1]); L(milk.outputs[0],ha.inputs[2])
+        fk=G.N(t,'ShaderNodeMath',operation='MULTIPLY'); fk.inputs[1].default_value=.72; L(tf.outputs[0],fk.inputs[0]); fm=G.N(t,'ShaderNodeMixShader'); L(fk.outputs[0],fm.inputs[0]); L(body.outputs[0],fm.inputs[1]); L(ha.outputs[0],fm.inputs[2])
+        shine=G.N(t,'ShaderNodeBsdfGlossy'); shine.inputs['Roughness'].default_value=.02; L(ti.outputs[0],shine.inputs['Normal']); fz=G.N(t,'ShaderNodeFresnel'); fz.inputs[0].default_value=1.40; L(ti.outputs[0],fz.inputs['Normal'])
+        top=G.N(t,'ShaderNodeMixShader'); L(fz.outputs[0],top.inputs[0]); L(fm.outputs[0],top.inputs[1]); L(shine.outputs[0],top.inputs[2])
+        lp=G.N(t,'ShaderNodeLightPath'); sh=G.N(t,'ShaderNodeMixShader'); L(lp.outputs['Is Shadow Ray'],sh.inputs[0]); L(top.outputs[0],sh.inputs[1]); L(clear.outputs[0],sh.inputs[2]); L(sh.outputs[0],t.nodes['Material Output'].inputs[0])
+        G.plane('pane',x1-x0,z1-z0,gl,((x0+x1)/2,3.36,(z0+z1)/2),(pi/2,0,0))
+        # desk, curtain, lamp, cover, coffee
+        G.box('desk',(40,13,.8),scan('deskr','walnut_veneer_02',9,(.80,.60,.46),.42,1.0,(.16,.46),flat=False,coat=.22,bump=.10),(0,-3.1,-.4),bev=.05)
+        use('plinth',scan('walnutc','walnut_veneer_02',4.2,(.80,.62,.48),.42,1.0,(.28,.55),coat=.15,bump=.10)); wearplate()
+        vel=scan('velvetr','velour_velvet',2.2,(.30,.36,.36),.8,.5,(.75,1),bump=.25); vel.node_tree.nodes['Principled BSDF'].inputs['Sheen Weight'].default_value=.35; curtain(-9.4,-6.1,1.98,-.2,13,vel,5,.24)
+        dimled()
+        bl=desklamp(-4.55,1.25,(-.70,-.55,.9),6.3,150,4700,flip=-1,out=.34,open_=.42)
+        # the beam: a little haze in the air, only where the lamp shines, thinning towards its edge and the desk
+        ax=Vector((-.70,-.55,.9))-bl; far=ax.length*1.12; ax.normalize(); wide=math.tan(math.radians(27)); beam=D.materials.new('beam'); beam.use_nodes=True; q=beam.node_tree; q.nodes.remove(q.nodes['Principled BSDF']); L=q.links.new
+        vs=G.N(q,'ShaderNodeVolumeScatter'); vs.inputs['Color'].default_value=(1,.80,.56,1); vs.inputs['Anisotropy'].default_value=.35; co=G.N(q,'ShaderNodeTexCoord'); se=G.N(q,'ShaderNodeSeparateXYZ'); L(co.outputs['Object'],se.inputs[0])
+        def calc(op,a,b=None):
+            n=G.N(q,'ShaderNodeMath',operation=op)
+            for k,v in enumerate((a,b)):
+                if v is None: continue
+                if isinstance(v,(int,float)): n.inputs[k].default_value=v
+                else: L(v,n.inputs[k])
+            return n.outputs[0]
+        X,Y,Z=se.outputs; rad=calc('SQRT',calc('ADD',calc('MULTIPLY',X,X),calc('MULTIPLY',Y,Y))); edge=calc('DIVIDE',rad,calc('ADD',calc('MULTIPLY',Z,wide),.85)); soft_=calc('POWER',calc('MAXIMUM',calc('SUBTRACT',1,calc('MULTIPLY',edge,edge)),0),1.3)
+        fade=calc('MAXIMUM',calc('SUBTRACT',1,calc('DIVIDE',Z,far)),0); L(calc('MULTIPLY',calc('MULTIPLY',soft_,fade),.052),vs.inputs['Density']); L(vs.outputs[0],q.nodes['Material Output'].inputs['Volume'])
+        G.lathe('beam',[(1e-4,0),(.85,0),(.85+far*wide,far),(1e-4,far)],beam,tuple(bl+ax*.25),ax.to_track_quat('Z','Y').to_euler(),seg=64)
+        lg=G.light('AREA',(-7.5,-3.5,5.5),190,(.60,.80,.95),(-4,1,3),size=2.5); lg.visible_glossy=lg.visible_transmission=False
+        place('now',(4.55,1.75,.02+1.575*math.sin(math.radians(76))),(math.radians(76),0,-.20))
         for i in range(3): place(f's{i}',(0,40,-30),(0,0,0))
-        # the cover leans at the edge of the lamp's pool of light
-        place('now',(-4.35,1.35,.02+1.575*math.sin(math.radians(77))),(math.radians(77),0,.24)); cov=G.light('AREA',(-.6,-1.9,5.0),46,(1,.70,.42),(-4.3,1.3,1.3),size=.9); cov.visible_glossy=False
-        only=D.collections.new('cover'); [only.objects.link(o) for o in D.objects['now'].children]; cov.light_linking.receiver_collection=only
-        sky=G.light('AREA',(1,3.0,5),60,(.40,.58,1),(0,-1.5,.6),size=7); sky.visible_glossy=sky.visible_transmission=False
-        fl=G.light('AREA',(3,-9,7),280,(1,.74,.50),(1,2,2),size=6); fl.visible_glossy=fl.visible_transmission=False; G.rim.location=(-2.2,3.0,3.6); G.rim.data.color=(.50,.70,1); G.rim.data.energy=60
-        world((.03,.04,.06),.28); camera((-.5,-14.8,5.6),(.45,.5,2.75),37,(-.1,-.6,1.1),1.0); return .35
+        mug(3.75,-2.35,-.5,(.30,.33,.31))
+        cov=G.light('AREA',(.4,-3.2,5.0),80,(1,.68,.40),(4.5,1.6,1.6),size=1.0); cov.visible_glossy=False; only=D.collections.new('cover'); [only.objects.link(o) for o in D.objects['now'].children]; cov.light_linking.receiver_collection=only
+        sky=G.light('AREA',(2,3.0,6),110,(.34,.66,.80),(.5,-1.5,.6),size=7); sky.visible_glossy=sky.visible_transmission=False
+        room=D.collections.new('not the glass'); room.objects.link(D.objects['pane']); room.collection_objects[0].light_linking.link_state='EXCLUDE'; sky.light_linking.receiver_collection=lg.light_linking.receiver_collection=room
+        fl=G.light('AREA',(4,-9,7),85,(.62,.80,.90),(1,2,2),size=6); fl.visible_glossy=fl.visible_transmission=False; G.rim.location=(1.2,3.0,3.6); G.rim.data.color=(.45,.78,.92); G.rim.data.energy=60
+        world((.025,.045,.055),.30); camera((-1.2,-14.8,5.5),(.6,.5,2.6),38,(.0,-.7,1.1),.8); return .35
 
     if name=='gold':
         # the view: a real Brooklyn street in low sun (CityLimitsJunction, CC0), mirrored so the sun is on the left, far out of focus
@@ -235,7 +209,7 @@ def apply(name, g):
         # bare worn desk and turntable
         G.box('desk',(40,13,.8),scan('deskg','wood_table_worn',7.5,(1,.86,.70),2.5,.85,(.24,.60),rot=(0,0,.55),flat=True,coat=.10,bump=.22),(0,-3.1,-.4),bev=.05)
         use('plinth',scan('walnutg','walnut_veneer_02',4.2,(.90,.72,.55),.75,1.0,(.28,.55),coat=.15,bump=.10)); wearplate()
-        dust(900,-8,9,-7,2.0,.001,.0032); dust(80,-2.25,2.25,-1.7,1.7,.862,.003); dust(70,-1.45,.6,-1.0,1.0,1.106,.0026)
+        dimled()
         place('now',(4.35,1.45,.02+1.575*math.sin(math.radians(77))),(math.radians(77),0,-.24)); cov=G.light('AREA',(.6,-1.7,4.6),62,(1,.74,.48),(4.35,1.4,1.5),size=1.4); cov.visible_glossy=False
         only=D.collections.new('cover'); [only.objects.link(o) for o in D.objects['now'].children]; cov.light_linking.receiver_collection=only
         for i in range(3): place(f's{i}',(0,40,-30),(0,0,0))

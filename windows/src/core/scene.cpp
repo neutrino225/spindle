@@ -92,7 +92,7 @@ std::array<float, 16> SceneAssets::labelPlane() const {
 
 // MARK: rooms
 
-static const std::pair<const char*, const char*> known[] = {{"gold", "Golden Hour"}, {"city", "Night City"}, {"rain", "Rainy Night"}, {"dusk", "Lamplight"}};
+static const std::pair<const char*, const char*> known[] = {{"gold", "Golden Hour"}, {"rain", "Rainy Night"}, {"dusk", "Lamplight"}};
 std::string Room::title() const {
     for (auto& k : known) if (id == k.first) return k.second;
     std::string t = id; if (!t.empty() && t[0] >= 'a' && t[0] <= 'z') t[0] -= 32;
@@ -105,8 +105,9 @@ std::vector<Room> Room::available(const std::string& root) {
     std::stable_sort(all.begin(), all.end(), [&](auto& a, auto& b) { return place(a) < place(b); });
     return all;
 }
+/// Rainy Night took the place of Night City ("city") in 1.3.
 const Room* Room::pick(const std::string& saved, const std::vector<Room>& all) {
-    for (auto& r : all) if (r.id == saved) return &r;
+    for (auto& r : all) if (r.id == (saved == "city" ? "rain" : saved)) return &r;
     return all.empty() ? nullptr : &all[0];
 }
 

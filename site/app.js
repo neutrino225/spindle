@@ -1,11 +1,11 @@
 // The Chip in section stays hidden until DONATE has a link.
 const DONATE = ''
 
-const SCENES = { city: 'Night City', gold: 'Golden Hour', dusk: 'Lamplight' }          // the first one is shown first
+const SCENES = { rain: 'Rainy Night', gold: 'Golden Hour', dusk: 'Lamplight' }          // the first one is shown first
 const RECORDS = [['Harlem', 'Bill Withers', 'Just As I Am'], ['Desolation Row', 'Bob Dylan', 'Highway 61 Revisited'], ['You Shook Me', 'Led Zeppelin', 'Led Zeppelin'], ['Caroline, No', 'The Beach Boys', 'Pet Sounds']]
 const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 760px)')
 const view = $('view'), chapters = [...document.querySelectorAll('[data-chapter]')]
-let resting = false, covered = false, tired, scene = 'city', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
+let resting = false, covered = false, tired, scene = 'rain', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
 
 // The download button is for the visitor's own computer. The menu beside it has both, in case the guess is wrong.
 {
@@ -23,11 +23,12 @@ if (DONATE) { $('donate').hidden = false; document.querySelector('[data-donate]'
 function stops() {
   const w = view.clientWidth, h = view.clientHeight, stop = (k, x, y, sx, sy) => ({ k, x: sx - x * k, y: sy - y * k })
   if (narrow.matches) {
-    const k = w / 1160, wide = stop(k, 660, 1040, w / 2, h - 235)
-    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5), stop(w / 560, 985, 810, w / 2, h * .33), stop(w / 620, 350, 760, w / 2, h * .31), stop(w / 660, 912, 1005, w / 2, h * .4), stop(Math.max(w / 800, h * .31 / 520), 606, 529, w / 2, h * .31), stop(w / 480, 850, 850, w / 2, h * .31), stop(w / 560, 850, 850, w / 2, h * .31), stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5)]
+    const k = w / 1260, wide = stop(k, 1085, 1040, w / 2, h - 235), glass = Math.max(w / 800, h * .31 / 520)
+    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 1060, 1040, w / 2, h * .5), stop(w / 560, 900, 810, w / 2, h * .33), stop(w / 620, 1397, 704, w / 2, h * .31), stop(w / 660, 906, 1000, w / 2, h * .4), stop(glass, 780, 285, w / 2, Math.min(h * .31, 285 * glass)), stop(w / 480, 830, 838, w / 2, h * .31), stop(w / 560, 830, 838, w / 2, h * .31), stop(Math.max(w / 1160, h * .52 / 1248), 1060, 1040, w / 2, h * .5)]
   }
   const k = Math.min(Math.max(w / 1920, h / 1248), h * .54 / 542), wide = { k, x: (w - 1920 * k) / 2, y: Math.max(h - 1248 * k, Math.min(0, h - 130 - 1040 * k)) }
-  return [wide, wide, stop(Math.max(w / 960, h / 600), 985, 830, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 350, 760, w * .305, h * .5), stop(Math.max(w / 830, h / 560), 912, 1005, w / 2, h * .4), stop(Math.max(w / 1500, h / 860), 606, 529, w * .31, h * .5), stop(Math.max(w / 800, h / 500), 850, 850, w * .33, h * .52), stop(Math.max(w / 1020, h / 640), 850, 850, w * .32, h * .52), wide]
+  const glass = Math.max(w / 1500, h / 860)     // the words are near the top of the picture, so never show what's above it
+  return [wide, wide, stop(Math.max(w / 960, h / 600), 920, 820, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 1397, 704, w * .695, h * .5), stop(Math.max(w / 830, h / 560), 906, 1000, w / 2, h * .4), stop(glass, 780, 285, w * .31, Math.min(h * .5, 285 * glass)), stop(Math.max(w / 800, h / 500), 830, 838, w * .33, h * .52), stop(Math.max(w / 1020, h / 640), 830, 838, w * .32, h * .52), wide]
 }
 const mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * t * (t * (6 * t - 15) + 10)
 function camera() {                            // hold at each stop, travel between them
@@ -50,7 +51,7 @@ function chapter(n) {
 // Lyrics on the window: pictures of the app's own writing, each laid over the last
 const lines = [0, 1, 2].map(() => Object.assign(new Image(), { alt: '' })); let line = 0, singing
 function sing() {
-  if (at >= 3 && !lines[0].src) lines.forEach((l, n) => { l.src = `img/city/lyric${n}.webp` })
+  if (at >= 3 && !lines[0].src) lines.forEach((l, n) => { l.src = `img/rain/lyric${n}.webp` })
   clearInterval(singing); if (at !== 5 || away || document.hidden) return
   if (!$('glass').firstChild) $('glass').append(lines[0])
   if (!calm.matches) singing = setInterval(async () => {
@@ -127,7 +128,7 @@ async function wall(id) {                      // the new room slides open over 
   box.animate([{ transform: `translateX(${side * 100}%)` }, { transform: 'none' }], how); pic.animate([{ transform: `translateX(${side * -100}%)` }, { transform: 'none' }], how)
 }
 const room = id => { document.querySelector(`[name=room][value=${id}]`).checked = true; wall(id) }
-room('city')
+room('rain')
 const every = () => { for (const w of Object.values(walls)) w.ready() }       // fetch the rooms once the top of the page is done
 document.readyState === 'complete' ? every() : addEventListener('load', every)
 let from                                       // on a phone, swipe to the next room
@@ -143,7 +144,7 @@ const note = $('note'); let hold
 const zoom = () => $('lens').getBoundingClientRect().width / $('lens').offsetWidth
 function settle(n) {                          // where the window comes to rest: anywhere, or right over the record
   note.style.left = note.style.top = ''; if (n !== 8) return
-  const s = stops()[8]; move(s.x + 850 * s.k - note.offsetWidth / 2, s.y + 860 * s.k - note.offsetHeight / 2)
+  const s = stops()[8]; move(s.x + 830 * s.k - note.offsetWidth / 2, s.y + 848 * s.k - note.offsetHeight / 2)
 }
 function cover() {                             // the record waits while the window is over it
   const n = note.getBoundingClientRect(), l = $('label').getBoundingClientRect(), x = l.x + l.width / 2, y = l.y + l.height / 2
@@ -167,4 +168,4 @@ $('again').onclick = () => { setPlaying(true); ten() }
 $('play').onclick = () => setPlaying(!playing)
 addEventListener('scroll', scrolled, { passive: true }); new ResizeObserver(() => { scrolled(); camera() }).observe(view); document.addEventListener('visibilitychange', () => { spin(); sing() })
 new IntersectionObserver(([e]) => { away = !e.isIntersecting; spin(); sing() }).observe(view)
-scrolled(); pos = goal; camera(); load('city').then(() => setTimeout(() => playing || at === 2 || setPlaying(true), 1100))
+scrolled(); pos = goal; camera(); load('rain').then(() => setTimeout(() => playing || at === 2 || setPlaying(true), 1100))
