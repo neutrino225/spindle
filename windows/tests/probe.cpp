@@ -2,6 +2,7 @@
 //   probe menu FOLDER SCENES COVER       the menu, light and dark
 //   probe setup FOLDER SCENES           every step of the installer, light and dark
 //   probe words FOLDER SCENES COVER      lyrics in every room, in other scripts, and in other fonts
+//   probe library                       asks the real lrclib.net for a made-up song: nothing should be found
 //   probe icons                         where the desktop's icons and the taskbars are
 //   probe screen OUT.png                 what is on the screen now
 //   probe theme light|dark               switches Windows, as Settings does
@@ -9,6 +10,7 @@
 //   probe send CLASS MESSAGE W L         to a window of that class; `button` sends to the button in it
 //   probe tree                           the windows that make up the desktop, from front to back
 #include "../src/app/icons.h"
+#include "../src/app/library.h"
 #include "../src/app/menu.h"
 #include "../src/app/pictures.h"
 #include "../src/core/songdisplay.h"
@@ -54,6 +56,7 @@ int wmain(int n, wchar_t** v) {
         }
         ok &= savePicture(SongDisplay::draw(Track{"夜に駆ける", "YOASOBI", ""}, drawSmooth), out + "/display-smooth.png"); return !ok;
     }
+    if (what == L"library") { auto r = askLibrary("/api/get?track_name=Spindle%20test%20no%20such%20song&artist_name=Nobody%20at%20all&duration=1"); printf("lrclib.net: %d, %d letters\n", r.status, int(r.body.size())); return r.status != 404; }
     if (what == L"icons") { for (auto& all : {desktopIcons(), taskbars()}) { for (RECT r : all) printf("%ld,%ld %ldx%ld  ", r.left, r.top, r.right - r.left, r.bottom - r.top); printf("| "); } printf("\n"); return 0; }
     if (what == L"words" && n > 4) {
         std::string out = narrow(v[2]); bool ok = true; auto read = [](const std::string& p) { return readPicture(p); }; auto cover = readPicture(narrow(v[4]), 720); LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f);
