@@ -1,10 +1,7 @@
-**New in this version: lyrics.** Turn on **Show Lyrics** in Spindle's menu and the words appear in the room, line by line, in time with the music. In Night City they're written on the misted window. In Golden Hour and Lamplight they fall as light on the desk or the wall.
+**New in this version: lyrics on Windows, and a heads-up when there's an update.**
 
-- They make room for your desktop widgets.
-- Lyrics are off until you turn them on. Then each song's title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a free library, to find its words. It doesn't have every song.
-- Hindi, Punjabi, Urdu and other South Asian songs are shown in English letters when LRCLIB has them that way.
-
-The download also opens in a nicer window.
+- **Lyrics on Windows:** turn on **Show Lyrics** in Spindle's menu and the words appear in the room, line by line, just like on a Mac. They're off until you turn them on. Then each song's title, artist, album and length are sent to [LRCLIB](https://lrclib.net/), a free library, to find its words. It doesn't have every song.
+- **Updates, on Mac and Windows:** about once a day, Spindle asks GitHub if there's a new version. If there is, you'll see a dot on its icon and a line in the menu that opens the download page. Nothing is installed by itself, and you can turn off **Check for Updates** in the menu.
 
 **On Mac: download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 
@@ -20,4 +17,6 @@ Updating? Quit Spindle, then drag the new one to Applications and replace the ol
 
 **Spindle now runs on Windows too.** Download `Spindle-Setup.exe` below and open it. It needs 64-bit Windows 10 (1809 or later) or 11. If Windows warns you about an unknown app, click **More info**, then **Run anyway**.
 
-It has the same three rooms, but no lyrics yet. We've tested it on Windows with a stand-in for the music player, not with every player or computer, so please [tell us](https://github.com/neutrino225/spindle/issues/new/choose) how it goes.
+We've tested it on Windows with a stand-in for the music player, not yet with the real Spotify or Apple Music, so please [tell us](https://github.com/neutrino225/spindle/issues/new/choose) how it goes.
+
+Updating? Open the new `Spindle-Setup.exe` and click **Update**. Your room and settings stay as they are.

@@ -1,4 +1,4 @@
-# Push a tag such as v1.0.0 to test, build and publish that version.
+# Push a tag such as v1.0.0 to test, build and publish that version. It stays a draft until both downloads are in it.
 name: Release
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
         run: |
           cd app/build && shasum -a 256 Spindle.dmg > Spindle.dmg.sha256
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && { echo "Already released"; exit 0; }
-          gh release create "$GITHUB_REF_NAME" Spindle.dmg Spindle.dmg.sha256 --verify-tag --title "Spindle ${GITHUB_REF_NAME#v}" --notes-file ../../.github/release-notes.md
+          gh release create "$GITHUB_REF_NAME" --draft Spindle.dmg Spindle.dmg.sha256 --verify-tag --title "Spindle ${GITHUB_REF_NAME#v}" --notes-file ../../.github/release-notes.md
   windows:
     needs: release
     runs-on: ubuntu-24.04
@@ -39,3 +39,4 @@ jobs:
           gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name' | grep -qx Spindle-Setup.exe && { echo "Already there"; exit 0; }
           cd windows/build && sha256sum Spindle-Setup.exe > Spindle-Setup.exe.sha256
           gh release upload "$GITHUB_REF_NAME" Spindle-Setup.exe Spindle-Setup.exe.sha256
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

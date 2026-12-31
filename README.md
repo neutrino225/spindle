@@ -28,7 +28,7 @@ Night City is the one at the top. Switch any time from Spindle's icon in the men
 
 ## Lyrics
 
-Turn on **Show Lyrics** in the menu and the words appear in the room, line by line: written on a misted window in Night City, and as light on the desk or wall in Golden Hour and Lamplight. They move aside for your widgets. Songs without timed lyrics show none. Many languages work, and Hindi, Punjabi, Urdu and other South Asian songs are shown in English letters when the library has them that way.
+Turn on **Show Lyrics** in the menu and the words appear in the room, line by line: written on a misted window in Night City, and as light on the desk or wall in Golden Hour and Lamplight. On a Mac they move aside for your widgets. Songs without timed lyrics show none. Many languages work, and Hindi, Punjabi, Urdu and other South Asian songs are shown in English letters when the library has them that way.
 
 ## Install
 
@@ -39,7 +39,7 @@ You need an Apple silicon Mac with macOS 14 or later.
 3. In **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 4. Play something, and click **Allow** when your Mac asks. That's how Spindle sees the song and its cover.
 
-**On Windows (beta):** you need 64-bit Windows 10 (1809 or later) or 11. Open [Spindle-Setup.exe](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe). If Windows warns you about an unknown app, click **More info**, then **Run anyway**. It doesn't have lyrics yet.
+**On Windows (beta):** you need 64-bit Windows 10 (1809 or later) or 11. Open [Spindle-Setup.exe](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe). If Windows warns you about an unknown app, click **More info**, then **Run anyway**.
 
 ## Easy on your battery
 
