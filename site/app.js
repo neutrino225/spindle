@@ -1,6 +1,4 @@
 // The Chip in section stays hidden until DONATE has a link.
-const DOWNLOAD = 'https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg'
-const WINDOWS = 'https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe'
 const DONATE = ''
 
 const SCENES = { city: 'Night City', gold: 'Golden Hour', dusk: 'Lamplight' }          // the first one is shown first
@@ -9,9 +7,16 @@ const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced
 const view = $('view'), chapters = [...document.querySelectorAll('[data-chapter]')]
 let scene = 'city', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
 
-for (const a of document.querySelectorAll('[data-download]')) a.href = DOWNLOAD
-for (const a of document.querySelectorAll('[data-windows]')) a.href = WINDOWS
-if (/Windows/.test(navigator.userAgent)) { const [mac, win] = $('get').querySelectorAll('.button'); win.classList.remove('line'); mac.classList.add('line'); mac.before(win) }     // your own computer first
+// The download button is for the visitor's own computer. The menu beside it has both, in case the guess is wrong.
+{
+  const pick = $('pick'), main = pick.querySelector('a'), menu = pick.querySelector('details'), close = () => { menu.open = false }
+  const use = a => { main.href = a.href; main.replaceChildren(a.dataset.system === 'mac' ? 'Download for Mac' : 'Download for Windows', a.querySelector('svg').cloneNode(true)) }
+  use(pick.querySelector(`[data-system=${/Windows/.test(navigator.userAgent) ? 'windows' : 'mac'}]`))
+  menu.addEventListener('click', e => { const a = e.target.closest('a'); if (a) { use(a); close() } })
+  menu.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { close(); menu.querySelector('summary').focus() } })
+  menu.addEventListener('focusout', e => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) close() })
+  document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) close() })
+}
 if (DONATE) { $('donate').hidden = false; document.querySelector('[data-donate]').href = DONATE }
 
 // The camera. Each stop is a scale and the point of the 1920 by 1248 scene that sits at a given place on screen.

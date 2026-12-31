@@ -108,7 +108,12 @@ h1 span{display:block;overflow:hidden;padding:.06em .08em .14em 0}h1 i{display:b
 .get{position:relative;min-height:112svh;display:grid;align-items:center;overflow:hidden}
 .get::before{content:"";position:absolute;inset:0;background:var(--glow);transform-origin:50% 100%}
 .get .wrap{position:relative;display:grid;justify-items:center;text-align:center;gap:1.75rem;padding-block:7rem 16rem}
-.get h2{font-size:var(--huge);letter-spacing:-.055em;line-height:1}.get .lead{margin-top:-.25rem}.get .button{min-height:4rem;padding-inline:2.75rem;font-size:1.25rem}.get .fine{max-width:34em;font-size:1rem;color:var(--bone);text-wrap:balance}.both{display:flex;flex-wrap:wrap;justify-content:center;gap:1rem}
+.get h2{font-size:var(--huge);letter-spacing:-.055em;line-height:1}.get .lead{margin-top:-.25rem}.get .button{min-height:4rem;padding-inline:2.75rem;font-size:1.25rem}.get .fine{max-width:34em;font-size:1rem;color:var(--bone);text-wrap:balance}.pick{display:flex;gap:2px}.pick svg{width:1.3em;height:1.3em;flex:none;fill:currentColor}
+.pick>.button{gap:.7rem;border-radius:99rem 0 0 99rem;padding-right:1.6rem}.pick .os{margin-top:-.15em}
+.pick details{position:relative;display:grid}.pick summary{height:100%;border-radius:0 99rem 99rem 0;list-style:none}.get .pick summary{padding:0 1.35rem 0 1.05rem}.pick summary::-webkit-details-marker{display:none}
+.pick summary svg{width:1.25rem;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;transition:rotate .2s}.pick [open] summary svg{rotate:180deg}
+.pick ul{position:absolute;z-index:3;top:calc(100% + .6rem);right:0;min-width:15rem;margin:0;padding:.4rem;list-style:none;border-radius:1.4rem;background:var(--bone);color:var(--black);box-shadow:0 1.5rem 3rem -.75rem var(--black)}
+.pick li a{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;min-height:3rem;padding:0 1.1rem;border-radius:1rem;font:700 1.0625rem/1 var(--head);text-decoration:none;white-space:nowrap}.pick li a:is(:hover,:focus-visible){background:var(--ember)}
 @supports (animation-timeline:view()){
   .get::before{animation:dawn linear both;animation-timeline:view();animation-range:entry 20% cover 52%}@keyframes dawn{from{transform:scaleY(.35)}}
   .walls{animation:drift linear both;animation-timeline:view()}@keyframes drift{from{transform:translateY(-9%)}to{transform:translateY(9%)}}.walls{inset:-9% 0;height:118%}
@@ -148,7 +153,7 @@ footer{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem clamp(1.5rem,5v
   .rest,.hello,ol,dl,footer{grid-template-columns:minmax(0,1fr)}.hello{gap:1.75rem}ol{gap:3rem;margin-top:1.5rem}.pic{height:15rem}.give .disc{top:auto;bottom:-13rem;translate:none;right:-7rem;width:24rem}.give .wrap{padding-bottom:15rem}.rest{gap:1.75rem}.rest .lead{margin-top:-.75rem}
   .discs{grid-template-columns:1fr;gap:2.25rem;margin-top:2rem}.discs li{display:grid;grid-template-columns:7.5rem 1fr;column-gap:1.5rem;align-content:center}.disc{grid-row:1/3;margin:0}.discs h3{align-self:end}
   .walls img{object-position:46% 100%;background-position:46% 100%}.chapter.left{top:62svh;bottom:auto}.chapter.low{bottom:13svh}#picker{gap:.5rem}#picker label{flex:1 1 auto;justify-content:center;padding-inline:.5rem;font-size:1rem;white-space:nowrap}
-  .get .wrap{padding-bottom:14rem}.get .button{padding-inline:1.75rem;font-size:1.1875rem}.get .lead{text-wrap:balance}
+  .get .wrap{padding-bottom:14rem}.get .button{padding-inline:1.75rem;font-size:1.1875rem}.get .pick>.button{padding-inline:1.4rem 1rem;font-size:1.0625rem;white-space:nowrap}.get .lead{text-wrap:balance}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}
