@@ -2,7 +2,7 @@
 
 The same turntable as the Mac app, on the Windows desktop behind your icons. It follows Spotify and Apple Music.
 
-**This is a beta.** It has been tested on Windows with a stand-in player, not yet with the real Spotify or Apple Music. It has no lyrics.
+**This is a beta.** It has been tested on Windows with a stand-in player, not yet with the real Spotify or Apple Music.
 
 ## Build
 
