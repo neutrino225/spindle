@@ -18,10 +18,12 @@
 #pragma comment(lib, "shell32")
 using namespace winrt; using namespace Windows::Media;
 // The ids that src/app/media.cpp writes out by hand.
-using Session = Control::GlobalSystemMediaTransportControlsSession;
-static_assert(guid_of<Windows::Foundation::TypedEventHandler<Session, Control::TimelinePropertiesChangedEventArgs>>() == guid{0xe8bf62af, 0xfac1, 0x5fff, {0x90, 0x53, 0x0b, 0xf1, 0x91, 0xae, 0x77, 0x7e}});
-static_assert(guid_of<Windows::Foundation::TypedEventHandler<Session, Control::MediaPropertiesChangedEventArgs>>() == guid{0x0f2ce2b7, 0xafa7, 0x5ed0, {0x8c, 0xb6, 0x8c, 0x40, 0xcf, 0x9b, 0x3a, 0x5f}});
+template <class Args> bool isId(guid const& id) { return guid_of<Windows::Foundation::TypedEventHandler<Control::GlobalSystemMediaTransportControlsSession, Args>>() == id; }
+static bool idsAreRight() {
+    return isId<Control::TimelinePropertiesChangedEventArgs>({0xe8bf62af, 0xfac1, 0x5fff, {0x90, 0x53, 0x0b, 0xf1, 0x91, 0xae, 0x77, 0x7e}}) && isId<Control::MediaPropertiesChangedEventArgs>({0x0f2ce2b7, 0xafa7, 0x5ed0, {0x8c, 0xb6, 0x8c, 0x40, 0xcf, 0x9b, 0x3a, 0x5f}});
+}
 int main() {
+    if (!idsAreRight()) { std::cout << "the ids in media.cpp are wrong" << std::endl; return 1; }
     init_apartment(); SetCurrentProcessExplicitAppUserModelID(L"Spotify.exe");
     HWND w = CreateWindowExW(0, L"STATIC", L"player", WS_OVERLAPPED, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr);      // never shown
     SystemMediaTransportControls c{nullptr}; auto make = get_activation_factory<SystemMediaTransportControls, ISystemMediaTransportControlsInterop>();
