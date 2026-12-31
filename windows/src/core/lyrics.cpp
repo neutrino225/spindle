@@ -176,13 +176,15 @@ void SongClock::playing(bool now, double t) {
     time = t; on = now;       // players often say nothing about the position on pause and resume, so carry on from here
 }
 void SongClock::song(double t) {
-    if (known && said < 3 && t - time < 3) return;       // the report for this song came first, from its very start
-    known = false;
+    if (!(known && fresh && t - time < 3)) known = false;       // unless the report for this song came just before its name
+    fresh = false;
 }
 void SongClock::heard(const Report& r, double t) {
     if (any && r.stamp == stamp && r.position == raw) return;      // the same report again, perhaps from the song before
+    double here = position + (on ? std::max(0.0, t - time) : 0), was = end; bool had = any && known;
     any = true; stamp = r.stamp; raw = r.position; known = r.end > r.start && r.stamp > 0 && r.position >= r.start && r.age > -5;
-    position = said = r.position - r.start; time = t - std::max(0.0, r.age); end = r.end - r.start;
+    position = r.position - r.start; time = t - std::max(0.0, r.age); end = r.end - r.start;
+    fresh = had && (std::fabs(end - was) > 0.5 || (position < 3 && here - position > 1));
 }
 
 // MARK: keeping time

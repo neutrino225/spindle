@@ -60,7 +60,7 @@ public:
     void heard(const Report& r, double t);
     std::optional<PlayPoint> at(double t) const;
 private:
-    bool on = false, known = false, any = false; double position = 0, time = 0, end = 0, said = 0; long long stamp = 0; double raw = 0;
+    bool on = false, known = false, any = false, fresh = false; double position = 0, time = 0, end = 0; long long stamp = 0; double raw = 0;      // fresh: the last report looked like another song's
 };
 
 /// Keeps the words in step with the music. It sleeps until the next line is due, and does nothing at all while paused or out of sight.

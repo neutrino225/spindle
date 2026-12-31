@@ -271,6 +271,9 @@ TEST(clock_saysNothingRatherThanGuess) {
 TEST(clock_neverUsesTheSongBefore) {
     SongClock c; c.playing(true, 0); c.heard({0, 200, 90, 1, 0}, 0); c.song(10); CHECK(!c.at(10)); c.heard({0, 200, 90, 1, 10}, 10); CHECK(!c.at(10)); c.heard({0, 180, 0, 2, 0}, 10.3); CLOSE(c.at(11)->position, 0.7, 1e-9);
     c.heard({0, 150, 0, 3, 0}, 50); c.song(50.2); CLOSE(c.at(51)->position, 1, 1e-9);      // the report came just before the name
+    c.heard({0, 170, 3, 4, 0}, 60); c.song(60.1); CLOSE(c.at(61)->position, 4, 1e-9);        // another length, so another song
+    c.heard({0, 170, 90, 5, 0}, 70); c.song(70.5); CHECK(!c.at(71));       // moved along the old song, then skipped
+    c.heard({0, 160, 0, 6, 0}, 71); c.heard({0, 160, 5, 7, 0}, 76); c.song(76.1); CHECK(!c.at(77));
 }
 
 /// A player, a library and a clock that go only as fast as the test says.
