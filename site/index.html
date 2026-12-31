@@ -6,12 +6,12 @@
 <title>Spindle, a record player for your desktop</title>
 <meta name="description" content="Spindle is a record player that lives on your desktop and plays along with Spotify and Apple Music. Free, for Mac and Windows.">
 <meta name="theme-color" content="#0b0505">
-<link rel="canonical" href="https://spindle-mac.vercel.app/">
+<link rel="canonical" href="https://spindleapp.vercel.app/">
 <meta property="og:title" content="Spindle, a record player for your desktop">
 <meta property="og:description" content="It plays along with Spotify and Apple Music. Free, for Mac and Windows.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://spindle-mac.vercel.app/">
-<meta property="og:image" content="https://spindle-mac.vercel.app/share.jpg">
+<meta property="og:url" content="https://spindleapp.vercel.app/">
+<meta property="og:image" content="https://spindleapp.vercel.app/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -41,6 +41,7 @@
         <div class="layer" id="arm"></div>
         <div id="plane"><div id="label"></div></div>
         <img class="layer" id="shade" src="img/city/shade.webp" alt="">
+        <svg id="ring" viewBox="0 0 1920 1248"><mask id="under-arm"><path d="M0 0H1920V1248H0z" fill="#fff"/><path d="M1083 775 934 870" stroke="#000" stroke-width="15"/></mask><g mask="url(#under-arm)"><path d="M848 791a197 59 0 1 1-.1 0" pathLength="1"/></g></svg>
         <div id="edge"></div>
       </div>
       <div class="desk" id="desk">
@@ -79,18 +80,21 @@
       <h2>And the words are on the window.</h2>
       <p>Turn on lyrics and each line appears as it’s sung. In Golden Hour it’s sunlight on the desk, and in Lamplight a glow on the wall.</p>
     </div>
+    <div class="chapter right" data-chapter="6">
+      <h2>Easy on your battery.</h2>
+      <p>On a Mac, Spindle itself uses about 0.1% of one CPU core. Plugged in, the record spins all song long.</p>
+    </div>
+    <div class="chapter right" data-chapter="7">
+      <h2>On battery, it takes a rest.</h2>
+      <p>Each song gets ten seconds of spinning. Then the record holds still and the music plays on.</p>
+      <button class="button line" id="again" type="button">Spin it again</button>
+    </div>
+    <div class="chapter left" data-chapter="8">
+      <h2>Cover it up, and it waits.</h2>
+      <p>Behind a window, the record stops. Drag the window away and it carries on.</p>
+    </div>
   </div>
-  <i class="stop" id="how"></i>
-</section>
-
-<section class="rest wrap" id="battery">
-  <h2>Easy on your battery.</h2>
-  <p class="lead">On a Mac, Spindle itself uses about 0.1% of one CPU core, and it knows when to stop.</p>
-  <ul class="discs" id="discs">
-    <li><div class="disc on"><div></div></div><h3>Plugged in</h3><p>Spins all song long.</p></li>
-    <li><div class="disc ten"><div></div><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49"/></svg></div><h3>On battery</h3><p>Spins for ten seconds, then rests. <button id="again" type="button">Try it</button></p></li>
-    <li><div class="disc"><div></div></div><h3>Behind a window</h3><p>Waits for you.</p></li>
-  </ul>
+  <i class="stop" id="how"></i><i class="stop" id="battery"></i>
 </section>
 
 <section class="rooms" id="rooms">

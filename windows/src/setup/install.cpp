@@ -83,7 +83,7 @@ std::string install(const Pack& pack, const uint8_t* self, size_t selfSize, cons
         auto text = [&](const wchar_t* n, const std::wstring& v) { RegSetValueExW(k, n, 0, REG_SZ, reinterpret_cast<const BYTE*>(v.c_str()), DWORD((v.size() + 1) * 2)); };
         auto number = [&](const wchar_t* n, DWORD v) { RegSetValueExW(k, n, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&v), 4); };
         text(L"DisplayName", L"Spindle"); text(L"DisplayVersion", wide(version)); text(L"Publisher", L"neutrino225"); text(L"DisplayIcon", dir + L"\\Spindle.exe"); text(L"InstallLocation", dir);
-        text(L"URLInfoAbout", L"https://spindle-mac.vercel.app"); text(L"UninstallString", L"\"" + dir + L"\\Uninstall.exe\" /remove"); text(L"QuietUninstallString", L"\"" + dir + L"\\Uninstall.exe\" /remove /S");
+        text(L"URLInfoAbout", L"https://spindleapp.vercel.app"); text(L"UninstallString", L"\"" + dir + L"\\Uninstall.exe\" /remove"); text(L"QuietUninstallString", L"\"" + dir + L"\\Uninstall.exe\" /remove /S");
         number(L"EstimatedSize", DWORD((pack.total + selfSize) >> 10)); number(L"NoModify", 1); number(L"NoRepair", 1); RegCloseKey(k);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr); tell(1); return "";

@@ -5,7 +5,7 @@ const SCENES = { city: 'Night City', gold: 'Golden Hour', dusk: 'Lamplight' }   
 const RECORDS = [['Harlem', 'Bill Withers', 'Just As I Am'], ['Desolation Row', 'Bob Dylan', 'Highway 61 Revisited'], ['You Shook Me', 'Led Zeppelin', 'Led Zeppelin'], ['Caroline, No', 'The Beach Boys', 'Pet Sounds']]
 const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 760px)')
 const view = $('view'), chapters = [...document.querySelectorAll('[data-chapter]')]
-let scene = 'city', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
+let resting = false, covered = false, tired, scene = 'city', info, record = 0, playing = false, away = false, frame = 6, timer, turn, at = -1, pos = 0, goal = 0, running = false
 
 // The download button is for the visitor's own computer. The menu beside it has both, in case the guess is wrong.
 {
@@ -24,17 +24,17 @@ function stops() {
   const w = view.clientWidth, h = view.clientHeight, stop = (k, x, y, sx, sy) => ({ k, x: sx - x * k, y: sy - y * k })
   if (narrow.matches) {
     const k = w / 1160, wide = stop(k, 660, 1040, w / 2, h - 235)
-    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5), stop(w / 560, 985, 810, w / 2, h * .33), stop(w / 620, 350, 760, w / 2, h * .31), stop(w / 660, 912, 1005, w / 2, h * .4), stop(Math.max(w / 800, h * .31 / 520), 606, 529, w / 2, h * .31)]
+    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5), stop(w / 560, 985, 810, w / 2, h * .33), stop(w / 620, 350, 760, w / 2, h * .31), stop(w / 660, 912, 1005, w / 2, h * .4), stop(Math.max(w / 800, h * .31 / 520), 606, 529, w / 2, h * .31), stop(w / 480, 850, 850, w / 2, h * .31), stop(w / 560, 850, 850, w / 2, h * .31), stop(Math.max(w / 1160, h * .52 / 1248), 760, 1040, w / 2, h * .5)]
   }
   const k = Math.min(Math.max(w / 1920, h / 1248), h * .54 / 542), wide = { k, x: (w - 1920 * k) / 2, y: Math.max(h - 1248 * k, Math.min(0, h - 130 - 1040 * k)) }
-  return [wide, wide, stop(Math.max(w / 960, h / 600), 985, 830, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 350, 760, w * .305, h * .5), stop(Math.max(w / 830, h / 560), 912, 1005, w / 2, h * .4), stop(Math.max(w / 1500, h / 860), 606, 529, w * .31, h * .5)]
+  return [wide, wide, stop(Math.max(w / 960, h / 600), 985, 830, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 350, 760, w * .305, h * .5), stop(Math.max(w / 830, h / 560), 912, 1005, w / 2, h * .4), stop(Math.max(w / 1500, h / 860), 606, 529, w * .31, h * .5), stop(Math.max(w / 800, h / 500), 850, 850, w * .33, h * .52), stop(Math.max(w / 1020, h / 640), 850, 850, w * .32, h * .52), wide]
 }
 const mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * t * (t * (6 * t - 15) + 10)
 function camera() {                            // hold at each stop, travel between them
-  const s = stops(), w = view.clientWidth, h = view.clientHeight, i = Math.min(4, Math.floor(pos)), t = ease(Math.max(0, Math.min(1, (pos - i - .22) / .56)))
+  const s = stops(), w = view.clientWidth, h = view.clientHeight, i = Math.min(7, Math.floor(pos)), t = ease(Math.max(0, Math.min(1, (pos - i - .22) / .56)))
   const a = s[i], b = s[i + 1], k = a.k * (b.k / a.k) ** t, u = Math.abs(b.k - a.k) < 1e-4 ? t : (k - a.k) / (b.k - a.k)
   $('stage').style.transform = `translate(${mix(a.x, b.x, u)}px,${mix(a.y, b.y, u)}px) scale(${k})`
-  const m = i === 0 ? t : i === 1 ? 1 - t : 0, lens = $('lens').style       // how far the view has pulled back to show the Mac
+  const far = n => n === 1 || n === 8 ? 1 : 0, m = mix(far(i), far(i + 1), t), lens = $('lens').style       // how far the view has pulled back to show the Mac
   if (narrow.matches) { lens.transform = `translateY(${72 * m}px) scale(${1 - .1 * m})`; lens.transformOrigin = '50% 0'; lens.clipPath = m ? `inset(0 0 ${44 * m}% 0 round ${22 * m}px)` : ''; lens.boxShadow = '' }
   else { lens.transform = `translate(${w * .165 * m}px,${h * .02 * m}px) scale(${1 - .42 * m})`; lens.transformOrigin = ''; lens.clipPath = ''; lens.borderRadius = 26 * m + 'px'; lens.boxShadow = m ? '0 0 0 18px #0b0505,0 0 0 20.5px #7f372b,0 4rem 7rem 1rem #0b0505' : '' }
   chapter(Math.round(pos))
@@ -45,7 +45,7 @@ function chapter(n) {
   for (const c of chapters) c.classList.toggle('on', +c.dataset.chapter === n)
   if (n === 2 && from >= 0 && !calm.matches) { setPlaying(false); setTimeout(() => at === 2 && setPlaying(true), 1000) }       // show the needle going down
   else if (from >= 0 && !playing && n !== 2) setPlaying(true)
-  sing()
+  if (n === 1 || n === 8) settle(n); ten(); cover(); sing()
 }
 // Lyrics on the window: pictures of the app's own writing, each laid over the last
 const lines = [0, 1, 2].map(() => Object.assign(new Image(), { alt: '' })); let line = 0, singing
@@ -62,7 +62,7 @@ function step() {                              // follow the scroll with a littl
   camera()
 }
 function scrolled() {
-  const r = $('story').getBoundingClientRect(); view.classList.toggle('left-behind', r.bottom < innerHeight * .9); goal = Math.max(0, Math.min(1, -r.top / (r.height - innerHeight))) * 5
+  const r = $('story').getBoundingClientRect(); view.classList.toggle('left-behind', r.bottom < innerHeight * .9); goal = Math.max(0, Math.min(1, -r.top / (r.height - innerHeight))) * 8
   if (calm.matches) { pos = Math.round(goal); return camera() }
   if (!running && goal !== pos) { running = true; requestAnimationFrame(step) }
 }
@@ -95,7 +95,7 @@ function swing() {
 }
 function spin() {                              // turns only while it is playing and can be seen
   if (!turn) { turn = $('label').animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 1800, iterations: Infinity }); turn.pause() }
-  playing && !away && !calm.matches && !document.hidden ? turn.play() : turn.pause()
+  playing && !resting && !covered && !away && !calm.matches && !document.hidden ? turn.play() : turn.pause()
 }
 function setPlaying(on) { playing = on; $('play').textContent = on ? 'Lift the needle' : 'Drop the needle'; swing(); spin() }
 async function load(id) {
@@ -141,17 +141,28 @@ $('rooms').addEventListener('touchend', e => {
 // the example window can be moved around, by pointer or arrow keys
 const note = $('note'); let hold
 const zoom = () => $('lens').getBoundingClientRect().width / $('lens').offsetWidth
-function move(x, y) { const d = $('desk'); note.style.left = Math.max(0, Math.min(x, d.clientWidth - note.offsetWidth)) + 'px'; note.style.top = Math.max(30, Math.min(y, d.clientHeight - note.offsetHeight)) + 'px' }
+function settle(n) {                          // where the window comes to rest: anywhere, or right over the record
+  note.style.left = note.style.top = ''; if (n !== 8) return
+  const s = stops()[8]; move(s.x + 850 * s.k - note.offsetWidth / 2, s.y + 860 * s.k - note.offsetHeight / 2)
+}
+function cover() {                             // the record waits while the window is over it
+  const n = note.getBoundingClientRect(), l = $('label').getBoundingClientRect(), x = l.x + l.width / 2, y = l.y + l.height / 2
+  covered = at === 8 && x > n.left && x < n.right && y > n.top && y < n.bottom; spin()
+}
+note.ontransitionend = cover
+function move(x, y) { const d = $('desk'); note.style.left = Math.max(0, Math.min(x, d.clientWidth - note.offsetWidth)) + 'px'; note.style.top = Math.max(30, Math.min(y, d.clientHeight - note.offsetHeight)) + 'px'; cover() }
 note.onpointerdown = e => { const z = zoom(); hold = [e.clientX / z - note.offsetLeft, e.clientY / z - note.offsetTop, z]; note.setPointerCapture(e.pointerId) }
 note.onpointermove = e => { if (hold) move(e.clientX / hold[2] - hold[0], e.clientY / hold[2] - hold[1]) }
 note.onpointerup = note.onpointercancel = () => { hold = null }
 note.onkeydown = e => { const d = { ArrowLeft: [-30, 0], ArrowRight: [30, 0], ArrowUp: [0, -30], ArrowDown: [0, 30] }[e.key]; if (d) { e.preventDefault(); move(note.offsetLeft + d[0], note.offsetTop + d[1]) } }
 
-// battery: the middle record really turns for ten seconds, then rests
-const ten = document.querySelector('.ten')
-function song() { ten.classList.remove('go'); void ten.offsetWidth; ten.classList.add('go') }
-ten.addEventListener('animationend', e => { if (e.animationName === 'ten') ten.classList.remove('go') }); $('again').onclick = song
-let begun; new IntersectionObserver(([e]) => { $('discs').classList.toggle('seen', e.isIntersecting); if (e.isIntersecting && !begun) { begun = true; song() } }, { threshold: .4 }).observe($('discs'))
+// on battery: ten seconds of spinning, counted by a ring round the record, then a rest
+function ten() {
+  clearTimeout(tired); resting = false; $('ring').classList.remove('go'); void $('ring').getBoundingClientRect()
+  if (at === 7) { $('ring').classList.add('go'); tired = setTimeout(() => { resting = true; spin() }, 10000) }
+  spin()
+}
+$('again').onclick = () => { setPlaying(true); ten() }
 
 $('play').onclick = () => setPlaying(!playing)
 addEventListener('scroll', scrolled, { passive: true }); new ResizeObserver(() => { scrolled(); camera() }).observe(view); document.addEventListener('visibilitychange', () => { spin(); sing() })
