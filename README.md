@@ -6,7 +6,7 @@
 
 **A record player that lives on your Mac's desktop and plays along with Spotify and Apple Music.**
 
-[**Download for Mac**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg) &nbsp; | &nbsp; [Website](https://spindle-mac.vercel.app/) &nbsp; | &nbsp; [Releases](https://github.com/neutrino225/spindle/releases)
+[**Download for Mac**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg) &nbsp; | &nbsp; [**Download for Windows (beta)**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe) &nbsp; | &nbsp; [Website](https://spindle-mac.vercel.app/) &nbsp; | &nbsp; [Releases](https://github.com/neutrino225/spindle/releases)
 
 [![Build](https://github.com/neutrino225/spindle/actions/workflows/build.yml/badge.svg)](https://github.com/neutrino225/spindle/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/neutrino225/spindle?color=7f372b)](https://github.com/neutrino225/spindle/releases/latest)
@@ -38,6 +38,8 @@ You need an Apple silicon Mac with macOS 14 or later.
 2. Open Spindle. Your Mac will say it doesn't know the app, because Apple hasn't checked it yet. Click **Done**.
 3. In **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 4. Play something, and click **Allow** when your Mac asks. That's how Spindle sees the song and its cover.
+
+**On Windows (beta):** you need 64-bit Windows 10 (1809 or later) or 11. Open [Spindle-Setup.exe](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe). If Windows warns you about an unknown app, click **More info**, then **Run anyway**. It doesn't have lyrics yet.
 
 ## Easy on your battery
 

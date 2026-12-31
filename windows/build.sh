@@ -3,7 +3,7 @@
 #   ./windows/build.sh         the app
 #   ./windows/build.sh test    the tests, on this computer
 # VERSION=1.2.3 sets the version.
-set -euo pipefail; cd "$(dirname "$0")"; V=${VERSION:-1.0.1}; B=build; CORE="basics music scene songdisplay canvas pack whole"; APP="win pictures media stage desktop menu"; SETUP="install look"
+set -euo pipefail; cd "$(dirname "$0")"; V=${VERSION:-1.1.0}; B=build; CORE="basics music scene songdisplay canvas pack whole"; APP="win pictures media stage desktop menu"; SETUP="install look"
 [[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must look like 1.2.3"; exit 1; }
 mkdir -p $B
 all() { local f=0 p; for p in "$@"; do wait "$p" || f=1; done; return $f; }
@@ -48,6 +48,6 @@ for e in Spindle setup probe tests; do
   [[ $N -eq 0 ]] || { echo "$e.exe has $N broken calls"; exit 1; }
 done
 
-D=$B/Spindle; rm -rf $D; mkdir -p $D; cp $O/Spindle.exe $D/; cp -R ../app/Sources/Spindle/Resources $D/Scenes; cp ../LICENSE $D/Licence.txt; find $D -name .DS_Store -delete
+D=$B/Spindle; rm -rf $D; mkdir -p $D; cp $O/Spindle.exe $D/; cp -R ../app/Sources/Spindle/Resources $D/Scenes; cp ../LICENSE $D/Licence.txt; find $D \( -name .DS_Store -o -name 'lyrics_*.png' \) -delete     # lyrics are only on Mac for now
 python3 -I tools/pack.py $O/setup.exe $D $B/Spindle-Setup.exe
 ls -l $D/Spindle.exe $O/setup.exe $B/Spindle-Setup.exe | awk '{print $5, $NF}'
