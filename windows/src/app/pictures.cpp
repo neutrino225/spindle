@@ -83,6 +83,41 @@ void drawSmooth(Image& on, const std::string& s) {
         DrawTextW(dc, t.c_str(), int(t.size()), &r, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX | DT_NOCLIP); SelectObject(dc, old); DeleteObject(f);
     });
 }
+Pen lyricsPen(const LyricsPage& p, const std::string& words, const wchar_t* face) {
+    struct Tools { HDC dc = CreateCompatibleDC(nullptr); HFONT f = nullptr; HGDIOBJ old = nullptr; UINT align = TA_BASELINE; ~Tools() { if (old) SelectObject(dc, old); if (f) DeleteObject(f); DeleteDC(dc); } };
+    auto t = std::make_shared<Tools>(); std::wstring w = wide(words);
+    auto use = [&](const wchar_t* name, int weight, double size) { HFONT f = CreateFontW(-int(p.letters * size + 0.5), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, ANTIALIASED_QUALITY, 0, name); HGDIOBJ was = SelectObject(t->dc, f); if (!t->old) t->old = was; if (t->f) DeleteObject(t->f); t->f = f; };
+    auto writes = [&] {       // whether the font has every letter; marks that only join letters do not count
+        std::vector<WORD> g(w.size()); if (GetGlyphIndicesW(t->dc, w.c_str(), int(w.size()), g.data(), GGI_MARK_NONEXISTING_GLYPHS) == GDI_ERROR) return false;
+        for (size_t i = 0; i < w.size(); i++) if (g[i] == 0xFFFF && !(w[i] >= 0x200B && w[i] <= 0x200F) && !(w[i] >= 0xFE00 && w[i] <= 0xFE0F)) return false;
+        return true;
+    };
+    // Named one by one: the font Windows would put in by itself is thinner, and not as wide as it says.
+    struct Face { const wchar_t* name; int weight; double size; };
+    static const Face hands[] = {{L"Segoe Print", FW_NORMAL, 0.92}, {L"Ink Free", FW_NORMAL, 1}}, plain[] = {{L"Segoe UI", FW_SEMIBOLD, 1}, {L"Nirmala UI", FW_SEMIBOLD, 1}, {L"Leelawadee UI", FW_BOLD, 1}, {L"Malgun Gothic", FW_BOLD, 1}, {L"Microsoft YaHei UI", FW_BOLD, 1}, {L"Yu Gothic UI", FW_BOLD, 1}, {L"Microsoft JhengHei UI", FW_BOLD, 1}, {L"Ebrima", FW_BOLD, 1}};
+    static const Face japanese = {L"Yu Gothic UI", FW_BOLD, 1};
+    bool found = false; auto offer = [&](const Face& f) { if (found || !hasFont(f.name)) return; use(f.name, p.finger && f.weight != FW_NORMAL ? FW_NORMAL : f.weight, f.size * (p.finger && f.weight != FW_NORMAL ? 0.9 : 1)); found = writes(); };
+    if (face) use(face, p.finger ? FW_NORMAL : FW_SEMIBOLD, 1);
+    else {
+        if (p.finger) for (auto& f : hands) offer(f);
+        if (std::any_of(w.begin(), w.end(), [](wchar_t c) { return c >= 0x3040 && c < 0x3100; })) offer(japanese);       // the same signs are drawn differently in Chinese
+        if (!p.finger && p.stretch <= 1) offer({L"Segoe UI Semibold", FW_SEMIBOLD, 1});       // a wall keeps letters sharper than a desk does, so they can be lighter
+        for (auto& f : plain) offer(f);
+        if (!found) use(L"Segoe UI", p.finger ? FW_NORMAL : FW_SEMIBOLD, p.finger ? 0.9 : 1);
+    }
+    SetGraphicsMode(t->dc, GM_ADVANCED);       // measured the way it is drawn
+    for (wchar_t c : w) if (c >= 0x590 && c < 0x900) { t->align |= TA_RTLREADING; break; } else if (IsCharAlphaW(c)) break;       // the first letter decides which way the line runs
+    SetTextAlign(t->dc, t->align);
+    return {[t](const std::string& s) { std::wstring w = wide(s); SIZE z{}; GetTextExtentPoint32W(t->dc, w.c_str(), int(w.size()), &z); return double(z.cx); },
+            [t](Mask& m, const std::string& s, const std::array<double, 6>& a) {
+                Image i(m.w, m.h); std::wstring w = wide(s);
+                withDC(i, 0, 0, i.w, i.h, [&](HDC dc) {
+                    XFORM x{float(a[0]), float(a[1]), float(a[2]), float(a[3]), float(a[4]), float(a[5])}; HGDIOBJ old = SelectObject(dc, t->f); SetTextColor(dc, RGB(255, 255, 255)); SetTextAlign(dc, t->align);
+                    SetGraphicsMode(dc, GM_ADVANCED); SetWorldTransform(dc, &x); ExtTextOutW(dc, 0, 0, 0, nullptr, w.c_str(), UINT(w.size()), nullptr); SelectObject(dc, old);
+                });
+                for (size_t k = 0; k < m.px.size(); k++) m.px[k] = std::max(m.px[k], i.px[k * 4 + 1]);
+            }};
+}
 void blit(HDC dc, const Image& i, int x, int y, int w, int h) {
     BITMAPINFO b{}; b.bmiHeader = {sizeof(BITMAPINFOHEADER), i.w, -i.h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
     HDC from = CreateCompatibleDC(dc); void* bits = nullptr; HBITMAP m = CreateDIBSection(dc, &b, DIB_RGB_COLORS, &bits, nullptr, 0);

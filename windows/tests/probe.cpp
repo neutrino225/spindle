@@ -1,14 +1,22 @@
 // Pictures and measurements taken on Windows itself. Not part of the app.
 //   probe menu FOLDER SCENES COVER       the menu, light and dark
 //   probe setup FOLDER SCENES           every step of the installer, light and dark
+//   probe words FOLDER SCENES COVER      lyrics in every room, in other scripts, and in other fonts
+//   probe library                       asks the real lrclib.net for a made-up song: nothing should be found
+//   probe github                         asks the real GitHub for the latest release
+//   probe icons                         where the desktop's icons and the taskbars are
 //   probe screen OUT.png                 what is on the screen now
 //   probe theme light|dark               switches Windows, as Settings does
 //   probe motion                         turns animations on, which servers have off
 //   probe send CLASS MESSAGE W L         to a window of that class; `button` sends to the button in it
 //   probe tree                           the windows that make up the desktop, from front to back
+#include "../src/app/icons.h"
 #include "../src/app/menu.h"
 #include "../src/app/pictures.h"
+#include "../src/app/web.h"
+#include "../src/core/updates.h"
 #include "../src/core/songdisplay.h"
+#include "../src/core/whole.h"
 #include "../src/setup/look.h"
 #include <cstdio>
 #include <objbase.h>
@@ -43,12 +51,41 @@ int wmain(int n, wchar_t** v) {
     if (what == L"menu" && n > 4) {
         std::string out = narrow(v[2]); MenuState s; s.rooms = Room::available(narrow(v[3])); s.room = 1; s.login = true; s.track = Track{"Harlem", "Bill Withers", "Just As I Am"}; s.cover = readPicture(narrow(v[4]), 720);
         for (auto& r : s.rooms) s.pictures.push_back(readPicture(r.folder + "/room.jpg", 480));
-        MenuLayout l(int(s.rooms.size())); bool ok = s.cover && s.rooms.size() == 3;
-        for (bool dark : {false, true}) for (bool empty : {false, true}) {
-            MenuState t = s; if (empty) t.track.reset(); else t.hot = 4;
-            ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + ".png");
+        bool ok = s.cover && s.rooms.size() == 3;
+        for (bool dark : {false, true}) for (bool empty : {false, true}) for (bool newer : {false, true}) {
+            MenuState t = s; if (empty) { t.track.reset(); t.lyrics = t.missing = true; } else if (!newer) t.hot = 4;
+            if (newer) t.update = "1.2.0";
+            MenuLayout l(int(s.rooms.size()), newer);
+            ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + (newer ? "-update" : "") + ".png");
         }
+        Image icons(4 * 280, 2 * 280);      // the icon by the clock, eight times as large, on both taskbars, without and with the dot
+        for (int n = 0; n < 8; n++) {
+            bool light = n > 3, dot = n % 2; int size = n % 4 < 2 ? 16 : 32, big = size == 16 ? 14 : 7; Image i = trayIcon(size, !light, dot); int X = n % 4 * 280, Y = light ? 280 : 0; const int bar = light ? 238 : 28;
+            for (int y = 0; y < 280; y++) for (int x = 0; x < 280; x++) { int u = (x - 28) / big, v = (y - 28) / big; const uint8_t* p = x >= 28 && y >= 28 && u < size && v < size ? i.at(u, v) : nullptr; uint8_t* q = icons.at(X + x, Y + y); for (int c = 0; c < 3; c++) q[c] = uint8_t(p ? p[c] + bar * (255 - p[3]) / 255 : bar); q[3] = 255; }
+        }
+        ok &= savePicture(icons, out + "/tray-icons.png");
         ok &= savePicture(SongDisplay::draw(Track{"夜に駆ける", "YOASOBI", ""}, drawSmooth), out + "/display-smooth.png"); return !ok;
+    }
+    if (what == L"library") { auto r = askLibrary("/api/get?track_name=Spindle%20test%20no%20such%20song&artist_name=Nobody%20at%20all&duration=1"); printf("lrclib.net: %d, %d letters\n", r.status, int(r.body.size())); return r.status != 404; }
+    if (what == L"github") { auto r = askGitHub(Updates::path); printf("api.github.com: %d, %d letters, newer than 0.0.1: %s, than 99.0.0: %s\n", r.status, int(r.body.size()), Updates::newer("0.0.1", r.body).value_or("none").c_str(), Updates::newer("99.0.0", r.body).value_or("none").c_str()); return r.status != 200; }
+    if (what == L"icons") { for (auto& all : {desktopIcons(), taskbars()}) { for (RECT r : all) printf("%ld,%ld %ldx%ld  ", r.left, r.top, r.right - r.left, r.bottom - r.top); printf("| "); } printf("\n"); return 0; }
+    if (what == L"words" && n > 4) {
+        std::string out = narrow(v[2]); bool ok = true; auto read = [](const std::string& p) { return readPicture(p); }; auto cover = readPicture(narrow(v[4]), 720); LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f);
+        const std::vector<std::string> lines = {"Every window on the evening train is carrying somebody home", "Leave the lantern on for me", "शाम की खिड़की पर धीमी बारिश गाती है", "شام کی کھڑکی پر ہلکی بارش گاتی ہے", "夜の窓に小さな雨がうたっている", "저녁 창가에 작은 비가 노래한다", "Вечерний дождь поёт в моём окне", "窗外的小雨轻轻唱歌", "Leave 작은 lantern on 夜の雨"};
+        for (std::string room : {"city", "gold", "dusk"}) {
+            auto a = SceneAssets::open(narrow(v[3]) + "/" + room + "/1920x1080"); if (!a || !a->lyrics) return 3;
+            Compositor c(a); Image d = SongDisplay::draw(Track{"Paper Lanterns", "Nobody", ""}, drawSmooth); Shown s{c.patch(Slot::now, cover.get()), c.label(cover.get()), c.patch(Slot::pile, nullptr), c.patch(Slot::display, &d)};
+            Image all = compose(*a, s, ArmMove::last, 0.5, read); Box b = a->box("lyrics"); auto lit = read(a->file("lyrics_on.png")), fog = a->lyrics->finger ? read(a->file("lyrics_fog.png")) : nullptr; ok &= lit != nullptr;
+            auto with = [&](const std::string& words, const wchar_t* face) { Image i = all; if (fog) place(i, *fog, b); QueryPerformanceCounter(&t0); auto p = lyricsPicture(*a, *lit, words, {}, [&](const LyricsPage& p, const std::string& w) { return lyricsPen(p, w, face); }); QueryPerformanceCounter(&t1); ok &= p != nullptr; if (p) place(i, *p, b); return i; };
+            ok &= savePicture(with(lines[0], nullptr), out + "/words-" + room + ".png"); printf("%s: one line drawn in %.1f ms\n", room.c_str(), double(t1.QuadPart - t0.QuadPart) * 1000 / double(f.QuadPart));
+            const std::vector<const wchar_t*> faces = a->lyrics->finger ? std::vector<const wchar_t*>{L"Ink Free", L"Segoe Print", L"Segoe Script", L"Gabriola", L"Comic Sans MS"} : std::vector<const wchar_t*>{L"Segoe UI", L"Segoe UI Semibold", L"Segoe UI Variable Display Semib", L"Bahnschrift", L"Trebuchet MS"};
+            const int gap = 20, m = 30, w = b.w + 2 * m, h = b.h + 2 * m; Image sheet(2 * w + gap, int(std::max(faces.size(), lines.size() - 1)) * (h + gap)); auto put = [&](const Image& i, int col, int row) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int X = b.x - m + x, Y = b.y - m + y; if (X >= 0 && Y >= 0 && X < i.w && Y < i.h) std::copy_n(i.at(X, Y), 4, sheet.at(col * (w + gap) + x, row * (h + gap) + y)); } };
+            for (size_t k = 0; k < faces.size(); k++) put(with(lines[0], faces[k]), 0, int(k));
+            for (size_t k = 1; k < lines.size(); k++) put(with(lines[k], nullptr), 1, int(k - 1));
+            for (size_t k = 3; k < sheet.px.size(); k += 4) sheet.px[k] = 255;
+            ok &= savePicture(sheet, out + "/words-" + room + "-sheet.png");
+        }
+        HDC dc = GetDC(nullptr); LOGFONTW q{}; q.lfCharSet = DEFAULT_CHARSET; EnumFontFamiliesExW(dc, &q, [](const LOGFONTW* l, const TEXTMETRICW*, DWORD, LPARAM) { static std::wstring last; if (last != l->lfFaceName && l->lfFaceName[0] != '@') printf("%ls; ", (last = l->lfFaceName).c_str()); return 1; }, 0, 0); printf("\n"); return !ok;
     }
     if (what == L"setup" && n > 3) {
         std::string out = narrow(v[2]); bool ok = true; const Step all[] = {Step::ready, Step::working, Step::done, Step::failed, Step::remove}; const char* names[] = {"ready", "working", "done", "failed", "remove"};

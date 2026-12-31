@@ -4,6 +4,7 @@
 #include <cmath>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <uxtheme.h>
 #include <windowsx.h>
 
 namespace spindle {
@@ -24,7 +25,7 @@ Image paintMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float s
 }
 
 void Menu::open(MenuState s, const RECT& icon) {
-    close(); state = std::move(s); theme = currentTheme(); layout = std::make_unique<MenuLayout>(int(state.rooms.size()));
+    close(); state = std::move(s); theme = currentTheme(); layout = std::make_unique<MenuLayout>(int(state.rooms.size()), !state.update.empty());
     static bool ready = [] { WNDCLASSW c{}; c.style = CS_DROPSHADOW; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.lpszClassName = L"SpindleMenu"; return RegisterClassW(&c) != 0; }();
     if (!ready) return;
     HMONITOR m = MonitorFromRect(&icon, MONITOR_DEFAULTTONEAREST); MONITORINFO i{}; i.cbSize = sizeof i; GetMonitorInfoW(m, &i);
@@ -32,11 +33,15 @@ void Menu::open(MenuState s, const RECT& icon) {
     scale = float(GetDpiForWindow(hwnd)) / 96; int w = int(std::lround(MenuLayout::width * scale)), h = int(std::lround(layout->height * scale));
     frame(); DWORD round = 2; DwmSetWindowAttribute(hwnd, 33, &round, sizeof round);     // dark frame; round corners on Windows 11
     for (int n = 0; n < int(layout->rows.size()); n++) {
-        const MenuRow& r = layout->rows[n]; bool song = r.item == Item::song; DWORD kind = r.item == Item::room ? BS_RADIOBUTTON : r.item == Item::battery || r.item == Item::login ? BS_CHECKBOX : BS_PUSHBUTTON;
+        const MenuRow& r = layout->rows[n]; bool song = r.item == Item::song; DWORD kind = r.item == Item::room ? BS_RADIOBUTTON : r.item == Item::battery || r.item == Item::lyrics || r.item == Item::login || r.item == Item::checking ? BS_CHECKBOX : BS_PUSHBUTTON;
         int x0 = int(std::lround(r.box.x * scale)), y0 = int(std::lround(r.box.y * scale)), x1 = int(std::lround((r.box.x + r.box.w) * scale)), y1 = int(std::lround((r.box.y + r.box.h) * scale));
-        HWND c = CreateWindowExW(0, song ? L"STATIC" : L"BUTTON", wide(state.label(r)).c_str(), WS_CHILD | WS_VISIBLE | (song ? SS_NOPREFIX : WS_TABSTOP | kind), x0, y0, x1 - x0, y1 - y0, hwnd, HMENU(INT_PTR(n + 1)), GetModuleHandleW(nullptr), nullptr);
-        if ((r.item == Item::room && r.index == state.room) || (r.item == Item::battery && state.battery) || (r.item == Item::login && state.login)) SendMessageW(c, BM_SETCHECK, BST_CHECKED, 0);
+        HWND c = CreateWindowExW(0, song ? L"STATIC" : L"BUTTON", wide(state.label(r) + (r.item == Item::lyrics ? ". " + state.lyricsNote() : "")).c_str(), WS_CHILD | WS_VISIBLE | (song ? SS_NOPREFIX : WS_TABSTOP | kind), x0, y0, x1 - x0, y1 - y0, hwnd, HMENU(INT_PTR(n + 1)), GetModuleHandleW(nullptr), nullptr);
+        if (state.isChecked(r)) SendMessageW(c, BM_SETCHECK, BST_CHECKED, 0);
         SetWindowSubclass(c, rowProc, UINT_PTR(n), DWORD_PTR(this)); rows.push_back(c);
+        if (r.item == Item::lyrics || r.item == Item::checking) if (HWND tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr)) {
+            static wchar_t words[] = L"Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length.", version[] = L"Asks GitHub about once a day if there is a new version. It is told nothing about you or your music."; if (theme.dark) SetWindowTheme(tip, L"DarkMode_Explorer", nullptr);
+            TTTOOLINFOW i{}; i.cbSize = sizeof i; i.uFlags = TTF_IDISHWND | TTF_SUBCLASS; i.hwnd = hwnd; i.uId = UINT_PTR(c); i.lpszText = r.item == Item::lyrics ? words : version; SendMessageW(tip, TTM_ADDTOOLW, 0, LPARAM(&i)); SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, int(260 * scale)); SendMessageW(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 15000);
+        }
     }
     picture = paintMenu(*layout, state, theme, scale);
     Rect at = placeMenu({int(icon.left), int(icon.top), int(icon.right), int(icon.bottom)}, {int(i.rcWork.left), int(i.rcWork.top), int(i.rcWork.right), int(i.rcWork.bottom)}, w, h, int(8 * scale));

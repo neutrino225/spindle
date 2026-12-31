@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "json.h"
 #include "songdisplay.h"
 #include <algorithm>
 #include <cmath>
@@ -35,36 +36,14 @@ const char* name(Slot s) { return s == Slot::now ? "now" : s == Slot::pile ? "pi
 // MARK: scene.json
 
 namespace {
-/// Just enough JSON for scene.json: objects, arrays and numbers.
-struct Json {
-    std::map<std::string, Json> object; std::vector<Json> list; double number = 0;
-    const Json* get(const char* k) const { auto i = object.find(k); return i == object.end() ? nullptr : &i->second; }
-};
-struct Parser {
-    const std::string& s; size_t i = 0; bool ok = true;
-    char next() { while (i < s.size() && strchr(" \t\r\n,:", s[i])) i++; return i < s.size() ? s[i] : 0; }
-    Json value(int depth = 0) {
-        Json j; char c = next();
-        if (!c || depth > 8) { ok = false; return j; }
-        if (c == '{') { i++; while (ok && next() != '}') { std::string k = text(); if (ok) j.object[k] = value(depth + 1); } i++; }
-        else if (c == '[') { i++; while (ok && next() != ']') j.list.push_back(value(depth + 1)); i++; }
-        else if (c == '"') text();
-        else { size_t from = i; while (i < s.size() && strchr("+-.0123456789eE", s[i])) i++; if (i == from) ok = false; else j.number = std::strtod(s.substr(from, i - from).c_str(), nullptr); }
-        return j;
-    }
-    std::string text() {
-        size_t e = next() == '"' ? s.find('"', i + 1) : std::string::npos;
-        if (e == std::string::npos) { ok = false; return ""; }
-        std::string t = s.substr(i + 1, e - i - 1); i = e + 1; return t;
-    }
-};
 bool sizeFromName(const std::string& n, int& w, int& h) { char rest; return std::sscanf(n.c_str(), "%dx%d%c", &w, &h, &rest) == 2 && w > 0 && h > 0; }
 }
 
 std::shared_ptr<const SceneAssets> SceneAssets::open(const std::string& folder) {
-    std::string s = readFile(folder + "/scene.json"); Parser p{s}; Json j = p.value();
+    auto file = Json::read(readFile(folder + "/scene.json")); if (!file) return nullptr;
+    const Json& j = *file; bool ok = true;
     auto a = std::make_shared<SceneAssets>(); a->folder = folder;
-    auto number = [&](const char* k) { auto* v = j.get(k); if (!v) p.ok = false; return v ? v->number : 0; };
+    auto number = [&](const char* k) { auto* v = j.get(k); if (!v) ok = false; return v ? v->number : 0; };
     a->width = int(number("width")); a->height = int(number("height")); a->lookMin = float(number("lookMinStop")); a->lookMax = float(number("lookMaxStop"));
     for (auto [k, to] : {std::pair{"labelMeanBlack", &a->labelBlack}, {"labelMeanLight", &a->labelLight}}) {
         auto* v = j.get(k); if (!v || v->list.size() != 3) return nullptr;
@@ -81,8 +60,14 @@ std::shared_ptr<const SceneAssets> SceneAssets::open(const std::string& folder) 
         if (b.x < 0 || b.y < 0 || b.w <= 0 || b.h <= 0 || b.x + b.w > a->width || b.y + b.h > a->height) return nullptr;
         a->rects[k] = b;
     }
+    if (auto* l = j.get("lyrics"); l && a->rects.count("lyrics") && a->quads.count("lyrics")) {
+        auto area = [](const Json* v) { return v && v->list.size() == 4 ? std::optional(LyricsPage::Area{v->list[0].number, v->list[1].number, v->list[2].number, v->list[3].number}) : std::nullopt; };
+        auto n = [&](const char* k) { auto* v = l->get(k); return v ? v->number : 0; }; auto *page = l->get("page"); auto first = area(l->get("area")); LyricsPage p;
+        if (page && page->list.size() == 2 && first) { p.w = page->list[0].number; p.h = page->list[1].number; p.stretch = n("stretch"); p.finger = l->word("ink") == "finger"; p.area = *first; p.spare = area(l->get("spare")); p.letters = n("letters"); }
+        if (p.w >= 1 && p.h >= 1 && p.w < 1e4 && p.h < 1e4 && p.stretch > 0 && p.letters > 0) a->lyrics = p;
+    }
     a->look = Mapped(folder + "/look.f16");
-    if (!p.ok || a->width <= 0 || a->height <= 0 || !a->quads.count("label") || !a->rects.count("label") || !a->rects.count("arm") || a->look.size() != 48 * 48 * 48 * 8) return nullptr;
+    if (!ok || a->width <= 0 || a->height <= 0 || !a->quads.count("label") || !a->rects.count("label") || !a->rects.count("arm") || a->look.size() != 48 * 48 * 48 * 8) return nullptr;
     return a;
 }
 std::shared_ptr<const SceneAssets> SceneAssets::best(const std::string& room, int w, int h) {

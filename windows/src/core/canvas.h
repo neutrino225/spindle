@@ -22,8 +22,8 @@ private:
     template <class D, class S> void paint(RectF area, D distance, S source);
 };
 
-/// The logo in one colour: a record and its arm.
-Image trayIcon(int size, bool white);
+/// The logo in one colour: a record and its arm, and a dot in the corner when there is a newer version.
+Image trayIcon(int size, bool white, bool dot = false);
 
 /// Colours of the menu, following Windows' own.
 struct Theme {
@@ -31,12 +31,12 @@ struct Theme {
     static Theme make(bool dark, Colour accent);
 };
 
-enum class Item { song, room, battery, login, visible, quit };
+enum class Item { update, song, room, battery, lyrics, login, checking, visible, quit };
 struct MenuRow { Item item; int index; RectF box; };      // in 96 dpi units
 struct MenuLayout {
     static constexpr float width = 296;
     float height = 0; std::vector<MenuRow> rows; std::vector<float> lines;
-    explicit MenuLayout(int rooms);
+    explicit MenuLayout(int rooms, bool update = false);
     /// Where the arrow keys go from a row. -1 is nowhere yet.
     enum class Key { up, down, left, right };
     int move(int from, Key k) const;
@@ -44,10 +44,13 @@ struct MenuLayout {
 struct MenuState {
     std::optional<Track> track; Picture cover;
     std::vector<Room> rooms; std::vector<Picture> pictures; int room = 0;
-    bool battery = false, login = false, shown = true;
+    bool battery = false, lyrics = false, missing = false, login = false, checking = true, shown = true;      // missing: this song has no timed words
+    std::string update;       // the newer version, if there is one
     int hot = -1, down = -1; bool keys = false;       // keys: show where the keyboard is
     std::string title() const, artist() const;
     std::string label(const MenuRow& r) const;
+    std::string lyricsNote() const;
+    bool isChecked(const MenuRow& r) const;
 };
 enum class Style { body, strong, small, smallStrong };
 /// Letters are the only part Windows draws. The box is in pixels; text is cut with an ellipsis if it does not fit.

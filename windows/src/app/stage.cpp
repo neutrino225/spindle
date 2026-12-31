@@ -38,7 +38,7 @@ std::shared_ptr<RoomPictures> RoomPictures::read(const std::string& room, int w,
     return p->base && p->arm && p->fixed && p->base->w == a.width && p->base->h == a.height ? p : nullptr;
 }
 
-Stage::~Stage() { cancel(fadeTimer); cancel(armTimer); }
+Stage::~Stage() { cancel(wordsTimer); cancel(mistTimer); cancel(fadeTimer); cancel(armTimer); }
 
 Stage::Visual Stage::add(IDCompositionVisual* to, IDCompositionVisual* above, float x, float y) {
     Visual v; if (FAILED(g->dcomp->CreateVisual(v.put()))) return v;
@@ -51,6 +51,9 @@ bool Stage::build(const RoomPictures& p, int w, int h) {
     IDCompositionVisual* last = nullptr;
     for (auto [slot, which] : {std::pair{&now, spindle::Slot::now}, {&pile, spindle::Slot::pile}, {&display, spindle::Slot::display}}) if (a.has(which)) {
         Box b = a.box(name(which)); slot->box = add(top.get(), last, float(b.x), float(b.y)); if (!slot->box) return false; last = slot->box.get();
+    }
+    if (a.lyrics) {       // under the arm, over everything else
+        Box b = a.box("lyrics"); mist = add(top.get(), last, float(b.x), float(b.y)); words.box = add(top.get(), mist.get(), float(b.x), float(b.y)); if (!mist || !words.box) return false; last = words.box.get();
     }
     Box b = a.box("arm"); armBox = add(top.get(), last, float(b.x), float(b.y)); if (!armBox) return false;
     armBox->SetClip(D2D_RECT_F{0, 0, float(b.w), float(b.h)}); armPicture = add(armBox.get(), nullptr, 0, 0); if (!armPicture) return false; armPicture->SetContent(arm.get());
@@ -67,8 +70,16 @@ void Stage::fit(int w, int h) {
     top->SetTransform(D2D_MATRIX_3X2_F{{{float(k), 0, 0, float(k), float((w - assets->width * k) / 2), float((h - assets->height * k) / 2)}}});
 }
 Rect Stage::moving() const {
-    double k = std::max(double(width) / assets->width, double(height) / assets->height), ox = (width - assets->width * k) / 2, oy = (height - assets->height * k) / 2;
     Box a = assets->box("arm"), l = assets->box("label"); int x0 = std::min(a.x, l.x), y0 = std::min(a.y, l.y), x1 = std::max(a.x + a.w, l.x + l.w), y1 = std::max(a.y + a.h, l.y + l.h);
+    return onDisplay(x0, y0, x1, y1);
+}
+Rect Stage::wordsPlace() const { Box b = assets->box("lyrics"); return onDisplay(b.x, b.y, b.x + b.w, b.y + b.h); }
+Box Stage::toScene(const Rect& r) const {
+    double k = std::max(double(width) / assets->width, double(height) / assets->height), ox = (width - assets->width * k) / 2, oy = (height - assets->height * k) / 2; int x = int(std::floor((r.x0 - ox) / k)), y = int(std::floor((r.y0 - oy) / k));
+    return {x, y, int(std::ceil((r.x1 - ox) / k)) - x, int(std::ceil((r.y1 - oy) / k)) - y};
+}
+Rect Stage::onDisplay(int x0, int y0, int x1, int y1) const {
+    double k = std::max(double(width) / assets->width, double(height) / assets->height), ox = (width - assets->width * k) / 2, oy = (height - assets->height * k) / 2;
     return {std::max(0, int(x0 * k + ox)), std::max(0, int(y0 * k + oy)), std::min(width, int(x1 * k + ox)), std::min(height, int(y1 * k + oy))};
 }
 
@@ -92,6 +103,30 @@ void Stage::show(const Patches& p, bool animated) {
     finishFades(); put(now, p.now, true, animated); put(pile, p.pile, true, animated); put(display, p.display, true, animated); put(label, p.label, false, animated); g->dcomp->Commit();
     if (now.coming || pile.coming || display.coming || label.coming)
         fadeTimer = later(750, [w = weak_from_this()] { if (auto s = w.lock()) { s->fadeTimer = 0; s->finishFades(); s->g->dcomp->Commit(); s->g->rest(); } });
+}
+
+bool Stage::fade(IDCompositionVisual* v, double from, double to, double over, double t) {
+    Com<IDCompositionAnimation> a; Com<IDCompositionEffectGroup> e; if (FAILED(g->dcomp->CreateEffectGroup(e.put()))) return false;
+    if (over > 0 && from != to && OK(g->dcomp->CreateAnimation(a.put()))) { a->SetAbsoluteBeginTime(ticks(t)); a->AddCubic(0, float(from), float((to - from) / over), 0, 0); a->End(over, float(to)); e->SetOpacity(a.get()); } else e->SetOpacity(float(to));
+    return OK(v->SetEffect(e.get()));
+}
+void Stage::finishWords() {
+    cancel(wordsTimer); if (words.picture) words.box->RemoveVisual(words.picture.get());
+    words.picture = std::move(words.coming); words.coming.reset(); if (words.picture) words.picture->SetEffect(nullptr);
+}
+void Stage::lyrics(const Picture& line, const Picture& fog, bool ready, bool animated) {
+    if (!words.box) return;
+    if (wordsTimer) finishWords();       // the last change was still under way
+    double t = seconds(), here = mistFrom + (mistTo - mistFrom) * (mistOver > 0 ? std::clamp((t - mistStart) / mistOver, 0., 1.) : 1); auto me = weak_from_this();
+    if (ready && fog && !misted) if (auto f = g->surface(*fog, false)) { mist->SetContent(f.get()); misted = true; }
+    if (double to = ready ? 1 : 0; to != mistTo) {
+        mistFrom = here; mistTo = to; mistStart = t; mistOver = animated ? 1.2 : 0; if (misted) fade(mist.get(), here, to, mistOver, t);
+        cancel(mistTimer); mistTimer = later(animated ? 1300 : 50, [me] { if (auto s = me.lock()) { s->mistTimer = 0; if (!s->mistTo) { s->mist->SetContent(nullptr); s->misted = false; } s->mist->SetEffect(nullptr); s->g->dcomp->Commit(); s->g->rest(); } });
+    }
+    if (line) if (auto f = g->surface(*line, false)) { words.coming = add(words.box.get(), words.picture.get(), 0, 0); if (words.coming) { words.coming->SetContent(f.get()); if (animated) fade(words.coming.get(), 0, 1, 0.35, t); } }
+    if (animated && words.picture) fade(words.picture.get(), 1, 0, 0.35, t);
+    if (!animated) finishWords(); else if (words.coming || words.picture) wordsTimer = later(400, [me] { if (auto s = me.lock()) { s->wordsTimer = 0; s->finishWords(); s->g->dcomp->Commit(); } });
+    g->dcomp->Commit();
 }
 
 void Stage::update(bool playing, bool moving, bool animated) { wantPlaying = playing; wantMoving = moving; wantAnimated = animated; step(); }

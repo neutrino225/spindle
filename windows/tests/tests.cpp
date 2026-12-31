@@ -1,11 +1,15 @@
 // Runs everywhere: ./windows/build.sh test
 #include "../src/core/canvas.h"
+#include "../src/core/lyrics.h"
+#include "../src/core/lyricsart.h"
 #include "../src/core/motion.h"
 #include "../src/core/music.h"
 #include "../src/core/pack.h"
+#include "../src/core/updates.h"
 #include "picture.h"
 #include <cstdio>
 #include <set>
+#include <utility>
 #ifdef _WIN32
 #include <objbase.h>
 #endif
@@ -158,12 +162,64 @@ TEST(words_lightUpInsideTheWindow) {
 TEST(menu_saysWhatIsPlaying) {
     MenuState s; CHECK(s.title() == "Nothing playing"); s.track = Track{"Harlem", "Bill Withers", "Just As I Am"}; CHECK(s.title() == "Harlem" && s.artist() == "Bill Withers"); s.track->title = ""; CHECK(s.title() == "Just As I Am");
     MenuRow v{Item::visible, 0, {}}; CHECK(s.label(v) == "Hide Spindle"); s.shown = false; CHECK(s.label(v) == "Show Spindle");
+    CHECK(!s.lyrics); CHECK(s.label({Item::lyrics, 0, {}}) == "Show Lyrics"); CHECK(s.lyricsNote() == "Looks up each song on lrclib.net"); s.missing = true; CHECK(s.lyricsNote() == "No timed lyrics found for this song");
 }
 TEST(menu_keysReachEverythingAndComeBack) {
-    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 8); std::set<int> seen; int at = -1; for (int i = 0; i < 6; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 5 && at == 1);
-    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 7 && l.move(7, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 7);
+    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 10); std::set<int> seen; int at = -1; for (int i = 0; i < 8; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 7 && at == 1);
+    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 9 && l.move(9, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 9);
     for (auto& a : l.rows) for (auto& b : l.rows) if (&a != &b) CHECK(a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h);
 }
+TEST(menu_newerVersionComesFirst) {
+    using K = MenuLayout::Key; MenuLayout l(3, true), old(3); CHECK(l.rows[0].item == Item::update && l.rows[1].item == Item::song && l.rows.size() == old.rows.size() + 1 && l.lines.size() == old.lines.size() + 1 && l.height > old.height);
+    CHECK(l.lines[0] > l.rows[0].box.y + l.rows[0].box.h && l.lines[0] < l.rows[1].box.y);
+    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 10 && l.move(10, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
+    MenuLayout five(5, true); CHECK(five.move(2, K::down) == 5 && five.move(5, K::up) == 2 && five.move(4, K::down) == 7 && five.move(6, K::right) == 2); MenuLayout none(0, true); CHECK(none.move(0, K::down) == 2 && none.move(2, K::up) == 0);
+    MenuState s; s.update = "1.2.0"; CHECK(s.label(l.rows[0]) == "Update to Spindle 1.2.0…"); CHECK(s.checking && s.label({Item::checking, 0, {}}) == "Check for Updates" && s.isChecked({Item::checking, 0, {}})); s.checking = false; CHECK(!s.isChecked({Item::checking, 0, {}}) && !s.isChecked(l.rows[0]) && !s.isChecked({Item::quit, 0, {}}));
+}
+TEST(tray_dotStandsApart) {
+    for (int size : {16, 20, 24, 32}) for (bool white : {false, true}) {
+        Image a = trayIcon(size, white), b = trayIcon(size, white, true); float k = size / 18.f;
+        auto alpha = [&](const Image& i, float x, float y) { return int(i.at(std::min(size - 1, int(x * k)), std::min(size - 1, int(y * k)))[3]); };
+        CHECK(alpha(b, 14.6f, 14.6f) == 255 && alpha(a, 14.6f, 14.6f) == 0); CHECK(alpha(b, 11.2f, 13.2f) < 100); CHECK(alpha(a, 15.4f, 6) == alpha(b, 15.4f, 6));
+        for (size_t p = 0; p < b.px.size(); p += 4) CHECK(b.px[p] == (white ? b.px[p + 3] : 0));
+    }
+}
+
+static std::string release(const std::string& tag, const std::string& file = "Spindle-Setup.exe", const std::string& state = "uploaded", const char* draft = "false", const char* early = "false") {
+    return "{\"url\":\"https://example.com\",\"tag_name\":\"" + tag + "\",\"draft\":" + draft + ",\"prerelease\":" + early + ",\"author\":{\"id\":1},\"assets\":[{\"name\":\"Spindle.dmg\",\"state\":\"uploaded\",\"uploader\":{\"login\":\"x\"}},{\"name\":\"" + file + "\",\"state\":\"" + state + "\"}],\"body\":\"\"}";
+}
+TEST(updates_onlyAFinishedNewerVersionCounts) {
+    auto n = [](const std::string& a) { return Updates::newer("1.9.0", a).value_or(""); };
+    CHECK(n(release("v1.10.0")) == "1.10.0"); CHECK(n(release("v1.9.1")) == "1.9.1"); CHECK(n(release("v2.0.0")) == "2.0.0"); CHECK(n(release("v01.10.0")) == "1.10.0");
+    for (const char* t : {"v1.9.0", "v1.8.9", "v0.99.99", "1.10.0", "V1.10.0", "v1.10", "v1.10.0.1", "v1.10.0-beta", "v1..0", "v.1.2", "v1.10.", "v1.-1.0", "v+2.0.0", "v 2.0.0", "v2.0.0 ", "v1.10.0/../../evil", "v9999999999999999999.0.0", "v२.0.0", "v", ""}) CHECK(n(release(t)).empty());
+    CHECK(n(release("v2.0.0", "Other.exe")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "starter")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "true")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "false", "true")).empty());
+    CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "null")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "\"false\"")).empty());
+    for (const char* a : {"", "<html>", "{}", "[]", "null", "{\"tag_name\":\"v2.0.0\"}", "{\"tag_name\":2}"}) CHECK(n(a).empty());
+    std::string cut = release("v2.0.0"); CHECK(n(cut.substr(0, cut.size() - 1)).empty()); CHECK(!Updates::newer("", release("v2.0.0")));
+    CHECK(Updates::page("1.10.0") == "https://github.com/neutrino225/spindle/releases/tag/v1.10.0");
+}
+namespace { struct Post {
+    double t = 0, at = -1; std::function<void()> alarm; std::optional<std::string> answer = release("v1.2.0"); int asks = 0, changes = 0; bool slow = false; std::function<void(std::optional<std::string>)> waiting;
+    Updates u{{[this] { return t; }, [this](double s, std::function<void()> f) { at = t + s; alarm = std::move(f); }, [this] { alarm = nullptr; }, [this](auto done) { asks++; if (slow) waiting = done; else done(answer); }}, "1.1.0"};
+    Post() { u.onChange = [this] { changes++; }; }
+    void run(double s) { double end = t + s; while (alarm && at <= end) { t = at; auto f = std::exchange(alarm, nullptr); f(); } t = end; }
+}; }
+TEST(updates_looksSoonThenOnceADay) {
+    Post p; p.run(100); CHECK(!p.asks && !p.u.isOn()); p.u.turn(true); p.run(9); CHECK(!p.asks); p.run(2); CHECK(p.asks == 1 && p.u.available() == "1.2.0" && p.changes == 1);
+    p.run(Updates::day - 5); CHECK(p.asks == 1); p.run(5); CHECK(p.asks == 2 && p.changes == 1); p.answer.reset(); p.run(Updates::day); CHECK(p.asks == 3 && p.u.available() == "1.2.0");      // still true while offline
+    p.answer = release("v1.1.0"); p.run(Updates::day); CHECK(!p.u.available() && p.changes == 2);
+}
+TEST(updates_offAsksNothingAndOnStartsAgain) {
+    Post p; p.u.turn(true); p.run(20); p.u.turn(false); CHECK(!p.u.available() && p.changes == 2); p.run(3 * Updates::day); CHECK(p.asks == 1); p.u.resumed(); p.run(3 * Updates::day); CHECK(p.asks == 1);
+    p.u.turn(true); p.u.turn(true); p.run(11); CHECK(p.asks == 2 && p.u.available() == "1.2.0"); p.run(Updates::day); CHECK(p.asks == 3);
+    p.slow = true; p.run(Updates::day); p.u.turn(false); p.waiting(p.answer); CHECK(!p.u.available());      // an answer that comes after switching off
+    p.u.turn(true); p.waiting(p.answer); CHECK(!p.u.available());
+}
+TEST(updates_afterSleep) {
+    Post p; p.u.turn(true); p.u.resumed(); p.run(11); CHECK(p.asks == 1); p.t += 3600; p.u.resumed(); p.run(60); CHECK(p.asks == 1);
+    p.t += 2 * Updates::day; p.u.resumed(); p.run(5); CHECK(p.asks == 1); p.run(6); CHECK(p.asks == 2); p.run(Updates::day); CHECK(p.asks == 3);
+}
+
 TEST(menu_staysOnTheScreen) {
     Rect work{0, 0, 1920, 1032}; Rect r = placeMenu({1700, 1040, 1724, 1070}, work, 296, 340, 8); CHECK(r.y1 == 1024 && r.x0 > 1500); r = placeMenu({1900, 1040, 1919, 1070}, work, 296, 340, 8); CHECK(r.x1 == 1912);
     r = placeMenu({900, 0, 920, 40}, {0, 48, 1920, 1080}, 296, 340, 8); CHECK(r.y0 == 56); r = placeMenu({5, 900, 30, 920}, {48, 0, 1920, 1080}, 296, 340, 8); CHECK(r.x0 == 56); r = placeMenu({1000, 900, 1020, 920}, work, 296, 340, 8); CHECK(r.y1 == 892);
@@ -188,6 +244,198 @@ TEST(aDamagedInstallerIsRefused) {
 }
 #endif
 TEST(crcMatchesTheStandard) { CHECK(crc32of(reinterpret_cast<const uint8_t*>("123456789"), 9) == 0xcbf43926u); }
+
+// MARK: lyrics. All the words here are made up for the tests.
+
+static Lyrics L(const char* s) { auto l = Lyrics::read(s); CHECK(l); return l ? *l : Lyrics{}; }
+TEST(lyrics_readTimes) {
+    auto l = L("[ar:Somebody]\r\n[offset:+500]\n[00:02.5][01:10.25] <00:02.50>kettle <00:03.10>hums\nno time here\n[00:01]first [softly]\n[00:04.00] ♪ \n");
+    CHECK((l.lines == std::vector<Lyrics::Line>{{0.5, "first [softly]"}, {2, "kettle hums"}, {3.5, ""}, {69.75, "kettle hums"}}));
+    for (auto* s : {"just words\nwithout times", "", "[00:01.00]", "[", "[]", "[00:xx]a", "[-1:00]a", "[00:01", "\xff[00:01]\xff"}) CHECK(!Lyrics::read(s));
+    CHECK(L("[00:01] a < b > c").lines[0].text == "a < b > c"); CHECK(L("[00:01]夜の窓").lines[0].text == "夜の窓");
+}
+TEST(lyrics_wordsAtAMoment) {
+    auto w = L("[00:01.00]one\n[00:01.40]two\n[00:01.80]\n[00:30.00]late");
+    CHECK(w.at(0).text == "" && *w.at(0).next == 1); CHECK(w.at(1).text == "one"); CHECK(w.at(1.5).text == "two"); CHECK(w.at(5).text == "" && *w.at(5).next == 30); CHECK(w.at(99).text == "late" && !w.at(99).next);
+}
+TEST(lyrics_scriptsAreToldApart) { CHECK(!L("[00:01]夜の窓").isInSouthAsianScript()); CHECK(L("[00:01]کھڑکی پر بارش").isInSouthAsianScript()); CHECK(L("[00:01]बारिश गाती है").isInSouthAsianScript()); }
+TEST(lyrics_namesMatchWithoutAccentsOrCase) {
+    CHECK(letters("Café  ＮＯＩＲ, No. 7!") == "cafenoirno7"); CHECK(letters("Cafe\u0301") == "cafe"); CHECK(letters("ŁÓDŹ") == "lodz"); CHECK(letters("Зима") == letters("ЗИМА")); CHECK(letters("♪ … 🎵 ~").empty()); CHECK(letters("夜・窓") == "夜窓"); CHECK(letters("Phượng") == "phuong");
+}
+TEST(json_readsAnswersAndRefusesTheRest) {
+    auto j = Json::read(R"({"a":"x\"\u00e9\ud83c\udfb5\n","b":[1,-2.5e1,null,true],"c":{}})"); CHECK(j); if (!j) return;
+    CHECK(j->word("a") == "x\"é🎵\n"); CHECK(j->get("b")->list.size() == 4 && j->get("b")->list[1].number == -25); CHECK(j->word("none").empty());
+    for (auto* s : {"", "<html>", "{", "[", "\"", "{\"a\"", "{\"a\":", "\"\\", "\"\\u12", "\"\\q\"", "[1] x", "[[[[[[[[[[[1]]]]]]]]]]]", "nul"}) CHECK(!Json::read(s));
+    CHECK(Json::read("\"\\ud800\"")->text == "\xEF\xBF\xBD"); std::string good = R"({"a":[{"b":"\u00e9"},2]})"; for (size_t i = 0; i < good.size(); i++) CHECK(!Json::read(good.substr(0, i)));
+}
+TEST(library_isAskedOnlyAboutTheSong) {
+    CHECK(library::exact({"Salt + Tide & Co", "Nobody", ""}, 201.6) == "/api/get?track_name=Salt%20%2B%20Tide%20%26%20Co&artist_name=Nobody&duration=202"); CHECK(library::exact({"é", "A", "B"}, {}) == "/api/get?track_name=%C3%A9&artist_name=A&album_name=B");
+    CHECK((library::searches({"Paper Moon (From \"A Film\")", "Composer", "A Film"}) == std::vector<std::string>{"/api/search?track_name=Paper%20Moon&artist_name=Composer", "/api/search?track_name=Paper%20Moon", "/api/search?q=Paper%20Moon%20Composer"}));
+    for (auto [a, b] : {std::pair{"Paper Moon (From \"A Film\") [Live]", "Paper Moon"}, {"Low Tide - Remastered 2011", "Low Tide"}, {"(Untitled)", "(Untitled)"}, {"Lo-Fi", "Lo-Fi"}, {"(Not) Today", "Today"}, {"A (b", "A (b"}, {"- x", "- x"}}) CHECK(library::plain(a) == b);
+    CHECK(!library::read("<html>")); CHECK(library::read("[]")->empty());
+}
+struct Row { const char *title, *artist; double length; const char* lrc; };       // length 0: not given
+static std::string json(const std::vector<Row>& rows) {
+    auto q = [](std::string s) { std::string o = "\""; for (char c : s) { if (c == '"' || c == '\\') o += '\\'; if (c == '\n') o += "\\n"; else o += c; } return o + "\""; };
+    std::string s = "["; for (auto& r : rows) s += std::string(s.size() > 1 ? "," : "") + "{\"trackName\":" + q(r.title) + ",\"artistName\":" + q(r.artist) + ",\"albumName\":null,\"duration\":" + (r.length ? std::to_string(r.length) : "null") + ",\"syncedLyrics\":" + (r.lrc ? q(r.lrc) : "null") + "}";
+    return s + "]";
+}
+TEST(library_takesOnlyTheSameSong) {
+    Track t{"Paper Moon (From \"A Film\")", "Composer", "A Film"};
+    auto pick = [&](const std::vector<Row>& rows) { auto a = library::read(json(rows)); CHECK(a); auto p = library::pick(*a, t, 200); return p ? p->lyrics.lines[0].text : std::string("-"); };
+    CHECK(pick({{"Paper Moon", "Someone", 230, "[00:01]long"}, {"Paper Moon Two", "Composer", 200, "[00:01]other"}, {"Paper Moon", "Composer", 200, nullptr}, {"Paper Moon", "Composer", 0, "[00:01]unknown"}}) == "-");      // wrong length, wrong title, no times, no length
+    CHECK(pick({{"PAPER MOON", "Singer", 200, "[00:01]singer"}, {"Paper Moon - Film Version", "Singer, Composer", 201, "[00:01]both"}}) == "both"); CHECK(pick({{"Paper Moon", "Singer", 201, "[00:01]singer"}}) == "singer");
+    CHECK(pick({{"Paper Moon", "Composer", 200, "[00:01]बारिश गाती है"}, {"Paper Moon", "Singer", 201, "[00:01]baarish gaati hai"}}) == "baarish gaati hai"); CHECK(pick({{"Paper Moon", "Composer", 200, "[00:01]बारिश गाती है"}}) == "बारिश गाती है");       // better than nothing
+    CHECK(pick({{"Paper Moon", "Composer", 208.5, "[00:01]longer ending"}}) == "longer ending"); CHECK(pick({{"Paper Moon", "Stranger", 208.5, "[00:01]no"}}) == "-");       // too loose without the artist or album
+    CHECK(pick({{"Paper Moon", "Composer", 235, "[00:01]far"}, {"Paper Moon", "Composer", 182, "[00:01]nearer"}}) == "nearer"); CHECK(pick({{"Paper Moon", "Composer", 250, "[00:01]no"}}) == "-");
+    CHECK(pick({{"Paper Moon", "Composer", 207.5, "[00:01]cut in its last line\n[03:21]end"}}) == "cut in its last line"); CHECK(pick({{"Paper Moon", "Composer", 208.5, "[00:01]no\n[03:25]sung after the end"}}) == "-");
+    CHECK(pick({{"Paper Moon (Reprise)", "Composer", 200, "[00:01]no"}, {"Paper Moon - Lo-Fi Mix", "Composer", 200, "[00:01]no"}}) == "-");        // another version
+    CHECK(pick({{"Paper Moon", "Composer", 208, "[00:01]english"}, {"Paper Moon", "Composer", 200, "[00:01]बारिश गाती है"}}) == "बारिश गाती है");       // the right timing matters more
+}
+TEST(library_searchesNoFurtherThanItMust) {
+    Track t{"Paper Moon", "Composer", ""}; std::vector<std::string> asked; std::vector<library::Reply> replies; auto get = [&](const std::string& p) { asked.push_back(p); return asked.size() <= replies.size() ? replies[asked.size() - 1] : library::Reply{}; };
+    auto look = [&](std::vector<library::Reply> r, std::optional<double> length = 200) { asked.clear(); replies = std::move(r); return library::look(t, length, get); };
+    auto one = [](const char* lrc) { std::string s = json({{"Paper Moon", "Composer", 200, lrc}}); return library::Reply{200, s.substr(1, s.size() - 2)}; }; auto many = [](std::vector<Row> r) { return library::Reply{200, json(r)}; };
+    auto f = look({one("[00:01]one")}); CHECK(!f.failed && f.lyrics && asked.size() == 1);
+    f = look({one(nullptr), many({{"Paper Moon", "Composer", 201, "[00:01]two"}})}); CHECK(f.lyrics && f.lyrics->lines[0].text == "two" && asked.size() == 2);
+    f = look({{404, ""}, many({}), many({}), many({{"Paper Moon", "Composer", 206, "[00:01]three"}})}); CHECK(f.lyrics && f.lyrics->lines[0].text == "three" && asked.size() == 4);
+    f = look({{404, ""}, many({}), many({}), many({})}); CHECK(!f.failed && !f.lyrics); f = look({{404, ""}}, std::nullopt); CHECK(!f.failed && !f.lyrics && asked.size() == 1);
+    f = look({{503, ""}}); CHECK(f.failed && asked.size() == 1); f = look({{0, ""}}); CHECK(f.failed); f = look({{200, "<html>"}}); CHECK(f.failed); f = look({{404, ""}, {500, ""}}); CHECK(f.failed);
+    f = look({one("[00:01]बारिश"), {500, ""}, many({{"Paper Moon", "X", 230, "[00:01]no"}}), many({})}); CHECK(!f.failed && f.lyrics && f.lyrics->lines[0].text == "बारिश");
+    f = look({one("[00:01]बारिश"), many({{"Paper Moon", "Composer", 200, "[00:01]baarish"}})}); CHECK(f.lyrics && f.lyrics->lines[0].text == "baarish" && asked.size() == 2);
+}
+
+using Report = SongClock::Report;
+TEST(clock_countsOnFromTheLastReport) {
+    SongClock c; CHECK(!c.at(0)); c.playing(true, 100); c.heard({0, 200, 30, 1, 5}, 100); CLOSE(c.at(100)->position, 35, 1e-9); CLOSE(c.at(110)->position, 45, 1e-9); CHECK(c.at(100)->duration == 200);
+    c.heard({0, 200, 30, 1, 25}, 120); CLOSE(c.at(120)->position, 55, 1e-9);        // the same report read again
+    c.heard({0, 200, 90, 2, 0}, 121); CLOSE(c.at(122)->position, 91, 1e-9);         // moved by hand
+}
+TEST(clock_pauseHoldsThePlace) {
+    SongClock c; c.playing(true, 0); c.heard({0, 200, 10, 1, 0}, 0); c.playing(false, 5); CLOSE(c.at(60)->position, 15, 1e-9); c.playing(true, 60); CLOSE(c.at(62)->position, 17, 1e-9);      // a player that says nothing about it
+    c.playing(false, 62); c.heard({0, 200, 17.2, 2, 0}, 62.1); c.playing(true, 100); CLOSE(c.at(101)->position, 18.2, 1e-9);      // and one that does
+    SongClock p; p.heard({0, 200, 40, 9, 3600}, 0); CLOSE(p.at(5)->position, 40, 1e-9);          // opened while paused
+}
+TEST(clock_saysNothingRatherThanGuess) {
+    for (Report r : {Report{0, 0, 0, 0, 0}, {0, 0, 5, 1, 0}, {0, 200, 5, 0, 0}, {0, 200, 5, 1, -60}}) { SongClock c; c.playing(true, 0); c.heard(r, 0); CHECK(!c.at(0)); }
+    SongClock c; c.playing(true, 0); c.heard({0, 200, 190, 1, 0}, 0); CHECK(c.at(10)); CHECK(!c.at(12));      // past the end
+    c.heard({10, 210, 20, 2, 0}, 20); CLOSE(c.at(20)->position, 10, 1e-9); CHECK(c.at(20)->duration == 200);
+}
+TEST(clock_neverUsesTheSongBefore) {
+    SongClock c; c.playing(true, 0); c.heard({0, 200, 90, 1, 0}, 0); c.song(10); CHECK(!c.at(10)); c.heard({0, 200, 90, 1, 10}, 10); CHECK(!c.at(10)); c.heard({0, 180, 0, 2, 0}, 10.3); CLOSE(c.at(11)->position, 0.7, 1e-9);
+    c.heard({0, 150, 0, 3, 0}, 50); c.song(50.2); CLOSE(c.at(51)->position, 1, 1e-9);      // the report came just before the name
+    c.heard({0, 170, 3, 4, 0}, 60); c.song(60.1); CLOSE(c.at(61)->position, 4, 1e-9);        // another length, so another song
+    c.heard({0, 170, 90, 5, 0}, 70); c.song(70.5); CHECK(!c.at(71));       // moved along the old song, then skipped
+    c.heard({0, 160, 0, 6, 0}, 71); c.heard({0, 160, 5, 7, 0}, 76); c.song(76.1); CHECK(!c.at(77));
+}
+
+/// A player, a library and a clock that go only as fast as the test says.
+struct Studio {
+    double now = 1000; std::function<void()> alarm; double due = 0; int asks = 0, quiet = 0, failures = 0, wakes = 0; std::optional<double> base; double since = 0; double takes = 0;
+    std::vector<std::pair<double, std::function<void()>>> soon; std::map<std::string, Lyrics> book; std::vector<std::string> asked, seen; LyricsFollower f;
+    explicit Studio(double patience = 0.01) : f([this, patience] {
+        LyricsFollower::World w; w.now = [this] { return now; }; w.wake = [this](double s, std::function<void()> g) { CHECK(s > 0); alarm = std::move(g); due = now + s; }; w.sleep = [this] { alarm = nullptr; }; w.quiet = [this] { quiet++; };
+        w.ask = [this](const PlayerState&, auto done) { asks++; soon.push_back({now, [this, done] { done(point()); }}); };
+        w.look = [this](const Track& t, std::optional<double>, auto done) { asked.push_back(t.title); library::Found r; if (failures > 0) { failures--; r.failed = true; } else if (book.count(t.title)) r.lyrics = book[t.title]; soon.push_back({now + takes, [done, r] { done(r); }}); };
+        w.patience = patience; return w; }()) { f.onChange = [this] { seen.push_back(f.words ? *f.words : "-"); }; f.show(true); quiet = 0; }
+    std::optional<PlayPoint> point() const { return base ? std::optional(PlayPoint{*base + now - since, now, 60}) : std::nullopt; }
+    void move(std::optional<double> to) { base = to; since = now; }
+    void run(double s) {
+        for (double end = now + s;;) {
+            size_t k = soon.size(); for (size_t i = 0; i < soon.size(); i++) if (soon[i].first <= end && (k == soon.size() || soon[i].first < soon[k].first)) k = i;
+            bool ring = alarm && due <= end && (k == soon.size() || due < soon[k].first);
+            if (ring) { now = std::max(now, due); auto g = std::move(alarm); alarm = nullptr; wakes++; g(); }
+            else if (k < soon.size()) { now = std::max(now, soon[k].first); auto g = std::move(soon[k].second); soon.erase(soon.begin() + long(k)); g(); }
+            else { now = end; return; }
+        }
+    }
+    void play(const char* t, bool on = true) { f.follow(S(Player::spotify, t, on)); }
+};
+static const char* quick = "[00:01.00]one\n[00:01.40]two\n[00:01.80]\n[00:30.00]late";
+TEST(follower_linesArriveInTurn) {
+    Studio s; s.book["a"] = L(quick); s.move(0.6); s.play("a"); s.run(1.3); CHECK((s.seen == std::vector<std::string>{"", "one", "two", ""})); CHECK(s.wakes == 4);       // one before asking, one for each line
+    s.run(20); CHECK(s.wakes == 4); s.run(10); CHECK(s.f.words == "late"); CHECK(!s.alarm);        // it sleeps all the way in between
+}
+TEST(follower_pauseStopsEverythingAndKeepsTheLine) {
+    Studio s; s.book["a"] = L(quick); s.move(0.9); s.play("a"); s.run(0.1); CHECK(s.f.words == "one"); s.play("a", false); int n = s.asks; s.run(60); CHECK(s.f.words == "one"); CHECK(s.asks == n && !s.alarm && s.quiet == 1);
+    s.move(1.0); s.play("a"); s.run(0.4); CHECK(s.f.words == "two");
+}
+TEST(follower_jumpsWithinTheSong) {
+    Studio s; s.book["a"] = L(quick); s.move(1.0); s.play("a"); s.run(0.1); s.move(40); s.f.moved(*s.point()); CHECK(s.f.words == "late"); s.move(1.0); s.f.moved(*s.point()); CHECK(s.f.words == "one"); CHECK(s.asked.size() == 1);
+    int w = s.wakes; for (int i = 0; i < 3; i++) { s.run(0.05); s.f.moved(*s.point()); } CHECK(s.wakes == w); s.run(0.3); CHECK(s.f.words == "two");        // reports that agree change nothing
+}
+TEST(follower_skippingAsksOnlyForTheLastSong) {
+    Studio s(0.08); s.book["c"] = L(quick); s.move(1.0); for (auto* t : {"a", "b", "c"}) { s.play(t); s.run(0.01); } s.move(1.0); s.run(0.15); CHECK(s.asked == std::vector<std::string>{"c"}); CHECK(s.f.words == "one"); s.play("d"); CHECK(!s.f.words);       // the old song's words go at once
+}
+TEST(follower_oneLookupHoweverOftenThePlayerSpeaks) {
+    Studio s; s.takes = 5; s.book["a"] = L(quick); s.move(1.0); s.play("a"); for (int i = 0; i < 5; i++) { s.run(0.5); s.play("a"); } CHECK(s.asked.size() == 1); s.move(29); s.run(6); CHECK(s.f.words == "late");
+    s.play("b"); s.run(1); s.play("a"); CHECK(!s.f.words); s.move(1.0); s.run(0.1); CHECK(s.f.words == "one"); s.run(10); CHECK(s.f.words == "" && s.asked.size() == 2 && !s.f.isMissing()); s.play("b"); CHECK(s.f.isMissing());       // an answer for a song that has gone is kept for its return
+}
+TEST(follower_noLyricsAdvertsAndUnknownPosition) {
+    Studio s; s.book["x"] = L(quick); s.move(1.0); s.play("a"); s.run(1); CHECK(!s.f.words && s.f.isMissing()); s.play("a"); s.run(1); s.play("Advertisement"); s.run(1); CHECK(s.asked == std::vector<std::string>{"a"});       // a miss is remembered and an advert is never sent
+    s.move({}); s.play("x"); s.run(1); CHECK(!s.f.words && s.asked.size() == 1); s.move(1.0); s.f.moved(*s.point()); s.run(0.1); CHECK(s.f.words == "one");       // better none than the wrong line, until the player says
+    CHECK(!isSong({"An episode", "A show", ""}, 3600)); CHECK(!isSong({"", "A", ""})); CHECK(isSong({"a", "b", ""}, 200));
+}
+TEST(follower_offlineTriesTwiceMore) {
+    Studio s; s.book["a"] = L("[00:01.00]one\n[00:59.00]late"); s.failures = 3; s.move(1.0); s.play("a"); s.run(5); CHECK(s.asked.size() == 3 && !s.f.words && !s.f.isMissing()); s.run(20); CHECK(s.asked.size() == 3 && !s.alarm);
+    s.f.show(false); s.f.show(true); s.run(0.1); CHECK(s.f.words == "one");
+}
+TEST(follower_outOfSightNothingIsAskedOrChanged) {
+    Studio s; s.f.show(false); s.book["a"] = L(quick); s.move(0.9); s.play("a"); s.run(5); CHECK(s.asks == 0 && s.asked.empty() && s.seen.empty()); s.move(0.9); s.f.show(true); s.run(0.1); CHECK(s.f.words == "one"); s.f.show(false); size_t n = s.seen.size(); s.run(60); CHECK(s.seen.size() == n && !s.alarm);
+}
+TEST(follower_switchingOffTakesTheWordsAway) { Studio s; s.book["a"] = L(quick); s.move(1.0); s.play("a"); s.run(0.1); s.f.clear(); CHECK(!s.f.words); s.f.show(false); CHECK(!s.alarm); }
+TEST(follower_goesBeyondTheEndWithoutWords) { Studio s; s.book["a"] = L("[00:01]one\n[00:30]late\n[01:05]never"); s.move(31); s.play("a"); s.run(0.1); CHECK(s.f.words == "late"); s.run(40); CHECK(!s.f.words); }
+
+/// Letters as plain blocks, so that the layout can be tested without fonts.
+static Pen blocks(const LyricsPage& p, const std::string&) {
+    double em = p.letters; auto wide = [em](char32_t c) { return c == ' ' ? em * 0.3 : em * 0.55; };
+    return {[wide](const std::string& s) { double w = 0; for (char32_t c : decodeUtf8(s)) w += wide(c); return w; },
+            [wide, em](Mask& m, const std::string& s, const std::array<double, 6>& t) {
+                double x = 0, det = t[0] * t[3] - t[1] * t[2]; std::vector<std::pair<double, double>> on; for (char32_t c : decodeUtf8(s)) { if (c != ' ') on.push_back({x + em * 0.05, x + wide(c) - em * 0.05}); x += wide(c); }
+                for (int y = 0; y < m.h; y++) for (int i = 0; i < m.w; i++) { double X = i + 0.5 - t[4], Y = y + 0.5 - t[5], a = (X * t[3] - Y * t[2]) / det, b = (Y * t[0] - X * t[1]) / det; if (b > -em * 0.7 && b < em * 0.2) for (auto& q : on) if (a > q.first && a < q.second) { m.px[size_t(y) * m.w + i] = 255; break; } } }};
+}
+static std::vector<std::shared_ptr<const SceneAssets>> everyRoom() { std::vector<std::shared_ptr<const SceneAssets>> o; for (auto* r : {"city", "gold", "dusk"}) for (auto* s : {"2560x1664", "1920x1080"}) { auto a = SceneAssets::open(rooms() + "/" + r + "/" + s); CHECK(a); if (a) o.push_back(a); } return o; }
+static Rect inkOf(const Mask& m) { Rect r{m.w, m.h, 0, 0}; for (int y = 0; y < m.h; y++) for (int x = 0; x < m.w; x++) if (m.px[size_t(y) * m.w + x] > 128) r = {std::min(r.x0, x), std::min(r.y0, y), std::max(r.x1, x + 1), std::max(r.y1, y + 1)}; return r; }
+TEST(place_everyRoomHasOneAndItsPictures) {
+    for (auto& a : everyRoom()) { CHECK(a->lyrics); if (!a->lyrics) continue; Box b = a->box("lyrics"); auto on = png::read(a->file("lyrics_on.png")); CHECK(on && on->w == b.w && on->h == b.h); if (a->lyrics->finger) { auto f = png::read(a->file("lyrics_fog.png")); CHECK(f && f->w == b.w && f->h == b.h); } }
+    auto old = SceneAssets::open(fixtures() + "/640x416"); CHECK(old && !old->lyrics); if (old) CHECK(!lyricsPicture(*old, Image(10, 10), "one", {}, blocks));
+}
+TEST(place_anyLineFits) {
+    for (auto& a : everyRoom()) for (std::string t : {std::string("Hi"), std::string("And every window on the evening train is carrying somebody home again"), std::string("夜の電車の窓がみんな誰かを家へ運んでいく"), std::string("نافذة القطار"), std::string("Supercalifragilisticmarmaladesandwiches forever"), [] { std::string s; for (int i = 0; i < 12; i++) s += "round and round we go "; return s; }()}) {
+        auto& p = *a->lyrics; double k = std::min(1.0, a->box("lyrics").w / p.w); Mask m = drawMask(t, p, p.area, k, blocks(p, t)); Rect r = inkOf(m); CHECK(!r.empty()); CHECK(r.x0 > 2 && r.y0 > 2 && r.x1 < m.w - 2 && r.y1 < m.h - 2);
+    }
+}
+TEST(place_rowsAreEvenAndWordsStayWhole) {
+    LyricsPage p; p.w = 1000; p.h = 400; p.letters = 100; p.area = {0, 0, 1000, 400}; auto pen = blocks(p, ""); auto rows = [&](const char* s, double w = 1000, double h = 400) { return fitWords(s, p, w, h, pen.measure); };
+    CHECK((rows("one two three four five").rows == std::vector<std::string>{"one two three", "four five"}) || rows("one two three four five").rows.size() == 2); auto f = rows("aaaaa bbbbb ccccc dd"); CHECK(f.rows.size() == 2 && f.rows[1] != "dd"); CHECK(rows("hi").size == 100); CHECK(rows("").rows.empty());
+    f = rows("marmaladesandwiches"); CHECK(f.rows.size() == 1 && f.size < 100); f = rows("marmaladesandwichesmarmaladesandwichesmarmalade"); CHECK(f.rows.size() > 1 && f.size <= 50);       // no room at any size: only then is a word cut
+    f = rows("窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、"); for (auto& r : f.rows) CHECK(decodeUtf8(r)[0] != U'、'); std::string all; for (auto& r : f.rows) all += r; CHECK(all == "窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、窓、");
+}
+TEST(place_wordsKeepClearOfWhatLiesOnTheDesktop) {
+    using A = LyricsPage::Area; auto meets = [](A a, A b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
+    for (auto& a : everyRoom()) {
+        auto& p = *a->lyrics; A first = p.room({}); CHECK(first.x == p.area.x && first.w == p.area.w);
+        for (A thing : {A{0, 0, 600, 2000}, A{1200, -100, 900, 2000}, A{0, 700, 500, 300}}) { A r = p.room({thing}); CHECK(!meets(r, thing)); CHECK(r.w > p.letters * 3); }
+        A all = p.room({A{-100, -100, 4000, 4000}}); CHECK(all.x == first.x && all.y == first.y && all.w == first.w && all.h == first.h);      // covered all over: stay put
+        Box b = a->box("lyrics"); Image white(b.w, b.h); std::fill(white.px.begin(), white.px.end(), 255); auto left = [&](std::vector<Box> c) { auto i = lyricsPicture(*a, white, "one two three four", c, blocks); CHECK(i);
+            for (int x = 0; i && x < i->w; x++) for (int y = 0; y < i->h; y++) if (i->at(x, y)[3] > 128) return x;
+            return -1; };
+        int free = left({}), icons = left({{0, 0, b.x + b.w / 3, a->height}}); CHECK(free >= 0); CHECK(icons >= b.w / 3); CHECK(left({{0, 0, b.x / 2, 10}}) == free);
+    }
+}
+TEST(place_blurIsATentAndKeepsTheLight) {
+    for (double wide : {3., 5., 7., 35.}) {
+        Mask m(61, 43); unsigned seed = 5; for (auto& v : m.px) { seed = seed * 1103515245 + 12345; v = uint8_t(seed >> 16); } Mask was = m; blur(m, wide); int r = int(wide) / 2 + 1;
+        auto line = [&](auto get, int n, int i) { double s = 0; for (int d = 1 - r; d < r; d++) s += get(std::clamp(i + d, 0, n - 1)) * (r - std::abs(d)); return s / (r * r); };
+        for (int y : {0, 1, 20, 42}) for (int x : {0, 3, 30, 60}) CLOSE(m.px[size_t(y) * 61 + x], line([&](int j) { return line([&](int i) { return double(was.px[size_t(j) * 61 + i]); }, 61, x); }, 43, y), 1.01);
+    }
+}
+TEST(place_theSameLineIsAlwaysDrawnTheSame) {
+    auto a = everyRoom()[0]; auto& p = *a->lyrics; auto draw = [&](const char* t) { return drawMask(t, p, p.area, 0.4, blocks(p, t)).px; }; CHECK(draw("one two") == draw("one two")); CHECK(draw("one two") != draw("one too"));
+    Image lit(a->box("lyrics").w, a->box("lyrics").h); for (size_t i = 0; i < lit.px.size(); i++) lit.px[i] = i % 4 == 3 ? 255 : uint8_t(40 * (i % 4)); auto i = lyricsPicture(*a, lit, "one", {}, blocks); size_t shown = 0; CHECK(i);
+    if (i) for (size_t k = 0; k < i->px.size(); k += 4) { shown += i->px[k + 3] > 0; for (int c = 0; c < 3; c++) CHECK(i->px[k + c] <= i->px[k + 3]); }
+    CHECK(shown > 1000 && shown < lit.px.size() / 8);
+}
 
 int main(int argc, char** argv) {
 #ifdef _WIN32

@@ -1,4 +1,5 @@
 #include "desktop.h"
+#include "icons.h"
 #include "../core/songdisplay.h"
 #include "pictures.h"
 #include <algorithm>
@@ -63,10 +64,10 @@ static HMONITOR chooseMonitor(RECT& area) {
 
 // MARK: life
 
-Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load)
-    : rooms(Room::available(scenes)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png") {
+Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world)
+    : rooms(Room::available(scenes)), lyrics(std::move(world)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png") {
     self = this; const Room* r = Room::pick(narrow(setting(L"Room").c_str()), rooms); if (r) room = r->id;
-    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1";
+    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; lyrics.onChange = [this] { drawLine(true); };
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = className; RegisterClassW(&c);
     covers.onChange = [this](unsigned parts) {
         if (parts & Parts::pile) disk.run([p = covers.pile, f = pileFile] { if (p) savePicture(*p, f); });
@@ -83,10 +84,12 @@ Desktop::~Desktop() {
 void Desktop::readSettings() { BOOL on = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0); policy.reduceMotion = !on; }
 void Desktop::setSpinOnBattery(bool on) { policy.spinOnBattery = on; setSetting(L"SpinOnBattery", on ? L"1" : L"0"); refresh(true); }
 
+void Desktop::setShowLyrics(bool on) { wantLyrics = on; setSetting(L"ShowLyrics", on ? L"1" : L"0"); if (!on) lyrics.clear(); refresh(true); }
+
 void Desktop::show() { isShown = true; attempts = 0; rebuild(); }
 void Desktop::hide() { isShown = false; cancel(rebuildTimer); close(); }
 void Desktop::close() {
-    watch(false); cancel(lookTimer); opening++; stage.reset(); target.reset();
+    watch(false); cancel(lookTimer); opening++; line++; lit.reset(); stage.reset(); target.reset(); lyrics.show(false);
     if (graphics) graphics->dcomp->Commit();
     if (hwnd) { closing = true; DestroyWindow(hwnd); closing = false; hwnd = nullptr; }
     graphics.reset(); parent = nullptr; monitor = nullptr;
@@ -126,11 +129,12 @@ void Desktop::open() {
             if (!p) { note("cannot read the room"); return; }
             auto next = std::make_shared<Stage>(graphics, p->assets);
             if (!next->build(*p, w, h)) { note("cannot build the room"); rebuildSoon(2000); return; }
-            next->show(*s, false); stage = next; target->SetRoot(stage->root()); refresh(false); HRESULT hr = graphics->dcomp->Commit();
+            next->show(*s, false); stage = next; line++; lit.reset(); look(); target->SetRoot(stage->root()); refresh(false); HRESULT hr = graphics->dcomp->Commit();
             if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_SHOWNA);
             note("room %s shown at %dx%d (%08lx)", p->assets->folder.c_str(), w, h, (unsigned long)hr);
             unsigned changed = (art != covers.art ? unsigned(Parts::cover) : 0) | (old != covers.pile ? unsigned(Parts::pile) : 0) | (track != covers.track ? unsigned(Parts::display) : 0);
             if (changed) redraw(changed, true);
+            drawLine(false);
             later(1000, [this] { if (graphics) graphics->rest(); });
         });
     });
@@ -144,7 +148,7 @@ void Desktop::music(const PlayerState& s) {
         restTimer = later(10000, [this] { restTimer = 0; policy.resting = true; refresh(true); });
     }
     note("music: %s, %s", s.track ? s.track->title.c_str() : "-", s.playing ? "playing" : "paused");
-    look(); refresh(true); covers.follow(s);
+    look(); lyrics.follow(s); refresh(true); covers.follow(s);
 }
 
 // MARK: drawing
@@ -166,8 +170,27 @@ void Desktop::drawNext() {
         });
     });
 }
+/// Shows the words of this moment. The room is not lit again: only the shape of the letters changes.
+void Desktop::drawLine(bool animated) {
+    int mine = ++line; auto text = lyrics.words; if (!stage || !stage->assets->lyrics) return;
+    note("lyrics %s", !text ? "none" : text->empty() ? "waiting" : "showing a line");       // never which words
+    auto fades = [this, animated] { return animated && wordsSeen && !asleep && !locked && policy.mayFade(); };
+    if (!text) { lit.reset(); icons.reset(); stage->lyrics(nullptr, nullptr, false, fades()); return; }
+    if (text->empty() && lit) { stage->lyrics(nullptr, nullptr, true, fades()); return; }
+    background([this, mine, fades, words = *text, to = std::weak_ptr(stage), a = stage->assets, on = lit, there = icons, s = stage, at = area] () mutable {
+        Picture fog; bool first = !on; if (first) { on = readPicture(a->file("lyrics_on.png")); if (a->lyrics->finger) fog = readPicture(a->file("lyrics_fog.png")); }
+        if (!there) there = std::make_shared<const std::vector<RECT>>(desktopIcons());       // once for each song
+        std::vector<Box> covered; for (auto& all : {*there, taskbars()}) for (RECT r : all) covered.push_back(s->toScene({int(r.left - at.left), int(r.top - at.top), int(r.right - at.left), int(r.bottom - at.top)}));
+        Picture p = on ? lyricsPicture(*a, *on, words, covered, [](const LyricsPage& p, const std::string& w) { return lyricsPen(p, w); }) : nullptr;
+        post([this, mine, fades, to, on, fog, there, p, s = std::move(s)] {
+            if (mine != line || s != stage) return;
+            if (icons != there) note("words keep clear of %d icons", int(there->size()));
+            lit = on; icons = there; stage->lyrics(p, fog, true, fades());
+        });
+    });
+}
 void Desktop::refresh(bool animated) {
-    policy.displayAwake = !asleep && !locked; if (!stage) return;
+    policy.displayAwake = !asleep && !locked; lyrics.show(wantLyrics && policy.displayAwake && wordsSeen && stage && stage->assets->lyrics); if (!stage) return;
     watch(policy.playing && policy.displayAwake);
     note("playing %d visible %d awake %d saver %d still %d resting %d plugged in %d: moving %d", policy.playing, policy.visible, policy.displayAwake, policy.lowPower, policy.reduceMotion, policy.resting, policy.pluggedIn, policy.mayMove());
     stage->update(policy.playing, policy.mayMove(), animated && policy.visible && policy.displayAwake && !policy.reduceMotion);
@@ -189,12 +212,13 @@ void Desktop::look() {
         if (HRGN g = CreateRectRgn(0, 0, 0, 0)) { int k = GetWindowRgn(w, g); DeleteObject(g); if (k == COMPLEXREGION || k == NULLREGION) return TRUE; }      // cut to a shape
         reinterpret_cast<std::vector<Rect>*>(p)->push_back({int(r.left), int(r.top), int(r.right), int(r.bottom)}); return TRUE;
     }, LPARAM(&over));
-    Rect m = stage->moving(); m = {m.x0 + int(area.left), m.y0 + int(area.top), m.x1 + int(area.left), m.y1 + int(area.top)};
-    bool player = isUncovered(m, over), any = isUncovered({int(area.left), int(area.top), int(area.right), int(area.bottom)}, over);
+    auto shows = [&](Rect m) { return isUncovered({m.x0 + int(area.left), m.y0 + int(area.top), m.x1 + int(area.left), m.y1 + int(area.top)}, over); };
+    if (stage->assets->lyrics) wordsSeen = shows(stage->wordsPlace());
+    bool player = shows(stage->moving()), any = isUncovered({int(area.left), int(area.top), int(area.right), int(area.bottom)}, over);
     if (player != policy.visible || any != sceneSeen) note("player %s", player ? "in view" : "covered");
     policy.visible = player; sceneSeen = any;
 }
-void Desktop::lookSoon() { if (!lookTimer) lookTimer = later(200, [this] { lookTimer = 0; bool was = policy.visible; look(); if (policy.visible != was) refresh(false); }); }
+void Desktop::lookSoon() { if (!lookTimer) lookTimer = later(200, [this] { lookTimer = 0; bool was = policy.visible, words = wordsSeen; look(); if (policy.visible != was || wordsSeen != words) refresh(false); }); }
 /// Listens for windows being moved only while music plays, so nothing wakes Spindle otherwise.
 void Desktop::watch(bool on) {
     const DWORD range[][2] = {{EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND}, {EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND}, {EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND}, {0x8017, 0x8018}};   // the last is cloaking, for virtual desktops

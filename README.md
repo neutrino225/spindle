@@ -56,7 +56,7 @@ While a record spins, macOS does some extra drawing of its own: roughly 6% of on
 ## Good to know
 
 - **Screens:** it uses one display, your external monitor if there is one and your Mac's own if not.
-- **Privacy:** no account and no tracking. It reads only what's playing, and goes online only to fetch covers. Lyrics are off until you turn them on; then each song's title, artist, album and length are sent to [lrclib.net](https://lrclib.net/), a free library, to find its words.
+- **Privacy:** no account and no tracking. It reads only what's playing, and goes online only to fetch covers. Lyrics are off until you turn them on; then each song's title, artist, album and length are sent to [lrclib.net](https://lrclib.net/), a free library, to find its words. About once a day it asks GitHub if there's a new version, and you can turn that off in the menu.
 - **Reduce Motion:** the record stays still and the cover still changes.
 - **Apple Music:** it's supported but less tested than Spotify. Songs streamed from outside your library may show a plain paper sleeve. [Tell us](https://github.com/neutrino225/spindle/issues/new/choose) how it goes.
 

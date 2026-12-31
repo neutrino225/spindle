@@ -46,6 +46,8 @@ struct PowerPolicy {
     bool playing = false, visible = true, displayAwake = true, lowPower = false, reduceMotion = false;
     bool resting = false, pluggedIn = false, spinOnBattery = false;   // resting: it has had its turn for this song
     bool mayMove() const { return playing && visible && displayAwake && !lowPower && !reduceMotion && (pluggedIn || spinOnBattery || !resting); }
+    /// Whether the words of a song may fade rather than change at once.
+    bool mayFade() const { return pluggedIn && !lowPower && !reduceMotion; }
 };
 
 /// Says when the record should start turning: on play, and on each new song.
