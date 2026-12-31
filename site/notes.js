@@ -13,7 +13,7 @@ function slip(note, acts) {
 }
 async function show() {
   const { waiting, more, wall } = await ask({ do: 'list' }); $('told').textContent = ''; $('key').hidden = true; $('key').style.display = 'none'; $('all').hidden = false
-  $('none').textContent = waiting.length ? more ? 'These are the oldest hundred. More will follow.' : '' : 'Nothing new.'; $('bare').textContent = wall.length ? '' : 'The wall is empty, so the website doesn’t show it.'
+  $('none').textContent = waiting.length ? more ? 'These are the oldest hundred. More will follow.' : '' : 'Nothing new.'; $('bare').textContent = wall.length ? '' : 'The wall is empty, so the website asks for the first note.'
   $('waiting').replaceChildren(...waiting.map(n => slip(n, [['Put it up', 'put'], ['Throw it away', 'throw']]))); $('wall').replaceChildren(...wall.map(n => slip(n, [['Take it down', 'take']])))
 }
 const enter = () => show().then(() => sessionStorage.setItem('notes', key)).catch(e => { if (e.status === 401) sessionStorage.removeItem('notes'); $('told').textContent = e.message })

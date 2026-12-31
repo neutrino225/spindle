@@ -19,16 +19,15 @@ let resting = false, covered = false, tired, scene = 'rain', info, record = 0, p
 }
 if (DONATE) { $('donate').hidden = false; document.querySelector('[data-donate]').href = DONATE }
 
-// The wall of notes stays hidden until there's a note on it. Notes are approved on notes.html.
+// The wall of notes ends with a blank one to write on. While it's empty, that note asks for the first. Notes are approved on notes.html.
 {
   const wall = $('notes').querySelector('ul'), sheet = $('sheet'), form = sheet.querySelector('form'), words = form.elements.words, said = $('said'), send = form.querySelector('button')
   const stick = (text, foot) => { const slip = document.createElement('li'), q = document.createElement('q'); q.textContent = text; slip.append(q); if (foot) slip.append(foot); wall.append(slip) }
   const open = () => { sheet.classList.remove('sent'); said.textContent = ''; sheet.showModal(); words.focus() }
-  $('write').onclick = open; $('write').parentElement.hidden = false
-  fetch('api/notes').then(r => r.ok ? r.json() : []).then(notes => {
-    if (!notes.length) return
+  fetch('api/notes').then(r => r.ok ? r.json() : Promise.reject()).then(notes => {                // if it can't be read, there's no wall
+    const first = !notes.length; if (first) { $('notes').classList.add('first'); $('notes').querySelector('h2').textContent = 'This wall needs a note.' }
     for (const { words, name, room } of notes) { const by = [name, SCENES[room]].filter(Boolean).join(', '), cite = document.createElement('cite'); cite.textContent = by; stick(words, by && cite) }
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Leave a note'; b.onclick = open; stick('This one’s blank. What would you write?', b); $('notes').hidden = false
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = first ? 'Write the first one' : 'Add yours'; b.onclick = open; stick(first ? 'Nobody’s written on this one yet. Want to be the first?' : 'This one’s blank. What would you write?', b); $('notes').hidden = false
   }).catch(() => {})
   words.oninput = () => { words.style.height = 'auto'; words.style.height = words.scrollHeight + 'px'; $('left').textContent = words.value.length > 120 ? 160 - words.value.length + ' left' : '' }
   $('shut').onclick = () => sheet.close(); sheet.onclick = e => { if (e.target === sheet && !words.value) sheet.close() }
