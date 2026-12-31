@@ -3,6 +3,7 @@
 //   probe setup FOLDER SCENES           every step of the installer, light and dark
 //   probe words FOLDER SCENES COVER      lyrics in every room, in other scripts, and in other fonts
 //   probe library                       asks the real lrclib.net for a made-up song: nothing should be found
+//   probe github                         asks the real GitHub for the latest release
 //   probe icons                         where the desktop's icons and the taskbars are
 //   probe screen OUT.png                 what is on the screen now
 //   probe theme light|dark               switches Windows, as Settings does
@@ -10,9 +11,10 @@
 //   probe send CLASS MESSAGE W L         to a window of that class; `button` sends to the button in it
 //   probe tree                           the windows that make up the desktop, from front to back
 #include "../src/app/icons.h"
-#include "../src/app/library.h"
 #include "../src/app/menu.h"
 #include "../src/app/pictures.h"
+#include "../src/app/web.h"
+#include "../src/core/updates.h"
 #include "../src/core/songdisplay.h"
 #include "../src/core/whole.h"
 #include "../src/setup/look.h"
@@ -49,14 +51,23 @@ int wmain(int n, wchar_t** v) {
     if (what == L"menu" && n > 4) {
         std::string out = narrow(v[2]); MenuState s; s.rooms = Room::available(narrow(v[3])); s.room = 1; s.login = true; s.track = Track{"Harlem", "Bill Withers", "Just As I Am"}; s.cover = readPicture(narrow(v[4]), 720);
         for (auto& r : s.rooms) s.pictures.push_back(readPicture(r.folder + "/room.jpg", 480));
-        MenuLayout l(int(s.rooms.size())); bool ok = s.cover && s.rooms.size() == 3;
-        for (bool dark : {false, true}) for (bool empty : {false, true}) {
-            MenuState t = s; if (empty) { t.track.reset(); t.lyrics = t.missing = true; } else t.hot = 4;
-            ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + ".png");
+        bool ok = s.cover && s.rooms.size() == 3;
+        for (bool dark : {false, true}) for (bool empty : {false, true}) for (bool newer : {false, true}) {
+            MenuState t = s; if (empty) { t.track.reset(); t.lyrics = t.missing = true; } else if (!newer) t.hot = 4;
+            if (newer) t.update = "1.2.0";
+            MenuLayout l(int(s.rooms.size()), newer);
+            ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + (newer ? "-update" : "") + ".png");
         }
+        Image icons(4 * 280, 2 * 280);      // the icon by the clock, eight times as large, on both taskbars, without and with the dot
+        for (int n = 0; n < 8; n++) {
+            bool light = n > 3, dot = n % 2; int size = n % 4 < 2 ? 16 : 32, big = size == 16 ? 14 : 7; Image i = trayIcon(size, !light, dot); int X = n % 4 * 280, Y = light ? 280 : 0; const int bar = light ? 238 : 28;
+            for (int y = 0; y < 280; y++) for (int x = 0; x < 280; x++) { int u = (x - 28) / big, v = (y - 28) / big; const uint8_t* p = x >= 28 && y >= 28 && u < size && v < size ? i.at(u, v) : nullptr; uint8_t* q = icons.at(X + x, Y + y); for (int c = 0; c < 3; c++) q[c] = uint8_t(p ? p[c] + bar * (255 - p[3]) / 255 : bar); q[3] = 255; }
+        }
+        ok &= savePicture(icons, out + "/tray-icons.png");
         ok &= savePicture(SongDisplay::draw(Track{"夜に駆ける", "YOASOBI", ""}, drawSmooth), out + "/display-smooth.png"); return !ok;
     }
     if (what == L"library") { auto r = askLibrary("/api/get?track_name=Spindle%20test%20no%20such%20song&artist_name=Nobody%20at%20all&duration=1"); printf("lrclib.net: %d, %d letters\n", r.status, int(r.body.size())); return r.status != 404; }
+    if (what == L"github") { auto r = askGitHub(Updates::path); printf("api.github.com: %d, %d letters, newer than 0.0.1: %s, than 99.0.0: %s\n", r.status, int(r.body.size()), Updates::newer("0.0.1", r.body).value_or("none").c_str(), Updates::newer("99.0.0", r.body).value_or("none").c_str()); return r.status != 200; }
     if (what == L"icons") { for (auto& all : {desktopIcons(), taskbars()}) { for (RECT r : all) printf("%ld,%ld %ldx%ld  ", r.left, r.top, r.right - r.left, r.bottom - r.top); printf("| "); } printf("\n"); return 0; }
     if (what == L"words" && n > 4) {
         std::string out = narrow(v[2]); bool ok = true; auto read = [](const std::string& p) { return readPicture(p); }; auto cover = readPicture(narrow(v[4]), 720); LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f);

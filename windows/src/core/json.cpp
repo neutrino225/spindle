@@ -14,7 +14,9 @@ struct Parser {
         if (c == '{') { i++; while (ok && next() != '}') { std::string k = text(); if (ok) j.object[k] = value(depth + 1); } i++; }
         else if (c == '[') { i++; while (ok && next() != ']') j.list.push_back(value(depth + 1)); i++; }
         else if (c == '"') { j.text = text(); j.isText = true; }
-        else if (word("null") || word("true") || word("false")) {}
+        else if (word("null")) {}
+        else if (word("true")) j.truth = true;
+        else if (word("false")) j.truth = false;
         else { size_t from = i; while (i < s.size() && s[i] && strchr("+-.0123456789eE", s[i])) i++; if (i == from) ok = false; else { j.number = std::strtod(s.substr(from, i - from).c_str(), nullptr); j.isNumber = true; } }
         return j;
     }

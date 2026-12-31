@@ -3,7 +3,7 @@
 param([string]$Setup, [string]$Tools, [string]$Art, [string]$Out)
 $ErrorActionPreference = 'Stop'; New-Item -ItemType Directory -Force $Out | Out-Null
 $Setup, $Tools, $Art, $Out = $Setup, $Tools, $Art, $Out | ForEach-Object { (Resolve-Path $_).Path }
-$log = "$Out\app.log"; $env:SPINDLE_LOG = $log; $script:failed = 0; $probe = "$Tools\probe.exe"; $player = $null; $library = $null; $asked = "$Out\library.log"; $env:SPINDLE_LYRICS_PORT = 8931
+$log = "$Out\app.log"; $env:SPINDLE_LOG = $log; $script:failed = 0; $probe = "$Tools\probe.exe"; $player = $null; $library = $null; $asked = "$Out\library.log"; $env:SPINDLE_LYRICS_PORT = 8931; $env:SPINDLE_UPDATES_PORT = 8932; $github = $null; $looks = "$Out\releases.log"; $latest = "$Out\latest.txt"
 $home_ = "$env:LOCALAPPDATA\Programs\Spindle"; $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Spindle'; $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Spindle.lnk"
 function Expect($what, [scriptblock]$is, $seconds = 15) {
     $end = (Get-Date).AddSeconds($seconds); while (-not (& $is) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
@@ -23,8 +23,10 @@ function Measure-App($what, $seconds = 15) {
 function Asked($text) { if (Test-Path $asked) { @(Get-Content $asked | Select-String -SimpleMatch $text).Count } else { 0 } }
 function Song($title, $cover, $at, $end = 200) { Tell "play $title|Nobody|$Art\$cover.jpg"; Tell "at $at $end" }
 function Pick($key) { Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 $key; Start-Sleep 1; Send SpindleMenu 0x100 0x1B; Start-Sleep 1 }
-function Lyrics-Menu($picture) {       # opens the menu, goes up to Show Lyrics and presses it
-    Send Spindle 0x8002 0 0x400; Start-Sleep 1; foreach ($i in 1..4) { Send SpindleMenu 0x100 0x26; Start-Sleep -Milliseconds 150 }; if ($picture) { Shot $picture }; Send SpindleMenu 0x100 0x0D; Start-Sleep 1
+function Looks { if (Test-Path $looks) { @(Get-Content $looks | Select-String -SimpleMatch 'GET').Count } else { 0 } }
+function Lyrics-Menu($picture) { Menu-Up 5 $picture }
+function Menu-Up($steps, $picture) {       # opens the menu, goes up so many rows from the end and presses that one
+    Send Spindle 0x8002 0 0x400; Start-Sleep 1; foreach ($i in 1..$steps) { Send SpindleMenu 0x100 0x26; Start-Sleep -Milliseconds 150 }; if ($picture) { Shot $picture }; Send SpindleMenu 0x100 0x0D; Start-Sleep 1
 }
 function Tell($line) { $player.StandardInput.WriteLine($line); $r = $player.StandardOutput.ReadLine(); if ($r -ne 'ok') { "FAILED  player: $r"; $script:failed++ } }
 
@@ -32,6 +34,7 @@ if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-Displ
 & $probe motion; & $probe theme light; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 "Windows $([Environment]::OSVersion.Version), graphics: $((Get-CimInstance Win32_VideoController).Name -join ', '), compositor $([int]((Compositor | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)) MB before Spindle"
 try {
+    Set-Content $latest '1.0.0'; $github = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\releases.ps1`" -Port 8932 -Log `"$looks`" -Latest `"$latest`"" -WindowStyle Hidden -PassThru; Expect 'the stand-in for GitHub is ready' { (Test-Path $looks) -and (Get-Content $looks) -contains 'ready' }
     '--- installing'
     Start-Process $Setup; Expect 'the installer opens' { [bool](Get-Process Spindle-Setup -ErrorAction SilentlyContinue).MainWindowHandle } 20; Start-Sleep 2; Shot 'setup-1-light'
     & $probe theme dark; Start-Sleep 2; Shot 'setup-2-dark'
@@ -47,6 +50,9 @@ try {
     Start-Sleep 3; Shot '2-playing'; Start-Sleep -Milliseconds 300; Shot '3-playing-later'; Measure-App 'playing'
     Send Spindle 0x8002 0 0x400; Start-Sleep 2; Shot '4-menu-dark'; & $probe theme light; Start-Sleep 2; Shot '4-menu-light'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
     $n = Lines; Tell "play Another Song|Somebody|$Art\1.jpg"; Expect 'the next cover arrives' { Logged 'cover for Another Song' $n }; Start-Sleep 2; Shot '5-next-song'
+
+    Expect 'it has looked for a newer version once' { (Logged 'looked for a newer version: 200') -and (Looks) -eq 1 } 2; Expect 'telling GitHub nothing' { [bool](Get-Content $looks | Where-Object { $_ -match '^GET /repos/neutrino225/spindle/releases/latest HTTP/1.1 \| ' -and $_ -match 'User-Agent: Spindle( \||$)' -and $_ -notmatch 'Cookie|Authorization|Referer|Language' }) } 1
+    Expect 'and an older one is not offered' { -not (Logged 'newer version: 1') } 0
 
     '--- lyrics'
     $library = Start-Process powershell "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\library.ps1`" -Port 8931 -Log `"$asked`"" -WindowStyle Hidden -PassThru; Expect 'the stand-in library is ready' { Asked 'ready' }
@@ -70,6 +76,16 @@ try {
     $n = Lines; Stop-Process -Name explorer -Force; Start-Sleep 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
     Expect 'it comes back after the desktop restarts' { Logged 'shown at' $n } 60; Start-Sleep 3; Shot '8-after-restart'
 
+    '--- a newer version'
+    Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -match 'Spindle\.exe$' } | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }      # beside the clock, not behind the arrow
+    Set-Content $latest '99.0.0'; $n = Lines; $k = Looks; Menu-Up 3 '11-menu-checking'; Start-Sleep 14; Expect 'switched off, it does not look' { (Looks) -eq $k -and (Get-ItemProperty 'HKCU:\Software\Spindle').CheckForUpdates -eq '0' } 0
+    Menu-Up 3 '12-menu-not-checking'; Expect 'switched on again, it looks soon' { (Looks) -eq $k + 1 } 20; Expect 'and says there is a newer version' { Logged 'newer version: 99.0.0' $n } 3
+    Expect 'nothing appears over other windows' { -not (Get-Process Spindle).MainWindowHandle -or (Get-Process Spindle).MainWindowHandle -eq 0 } 0
+    Start-Sleep 1; Shot '13-newer-tray-light'; & $probe theme dark; Start-Sleep 2; Send Spindle 0x8002 0 0x400; Start-Sleep 1; Shot '14-newer-menu-dark'; & $probe theme light; Start-Sleep 2; Shot '15-newer-menu-light'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1; Measure-App 'newer version'
+    $before = @(Get-Process | ForEach-Object Id); Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 0x28; Send SpindleMenu 0x100 0x0D; Expect 'its row opens our own page' { Logged 'opened https://github.com/neutrino225/spindle/releases/tag/v99.0.0: 1' $n }; Start-Sleep 3
+    Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue
+    $n = Lines; Menu-Up 3; Expect 'switching off takes the notice away' { Logged 'newer version: none' $n } 3; Shot '16-tray-without-dot'; Menu-Up 3
+
     '--- updating and removing'
     $n = Lines; $was = (Get-Process Spindle).Id; Set-Content "$home_\keep.txt" 'not ours'; $u = Start-Process $Setup '/S' -PassThru; $null = $u.Handle; $null = $u.WaitForExit(60000); Expect 'an update asks the open app to quit and succeeds' { $u.HasExited -and $u.ExitCode -eq 0 -and -not (Get-Process -Id $was -ErrorAction SilentlyContinue) }
     Expect 'the updated app opens again by itself' { Logged 'shown at' $n } 40
@@ -79,7 +95,7 @@ try {
 } finally {
     Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Message -match 'Spindle' | ForEach-Object { $script:failed++; "FAILED  crash: $($_.Message)" }
     '--- log'; Get-Content $log -ErrorAction SilentlyContinue
-    '--- what the library was asked'; Get-Content $asked -ErrorAction SilentlyContinue; if ($library -and -not $library.HasExited) { $library.Kill() }
+    '--- what the library was asked'; Get-Content $asked -ErrorAction SilentlyContinue; if ($library -and -not $library.HasExited) { $library.Kill() }; if ($github -and -not $github.HasExited) { $github.Kill() }
     if ($player -and -not $player.HasExited) { $player.StandardInput.WriteLine('quit'); Start-Sleep 1; if (-not $player.HasExited) { $player.Kill() } }
 }
 if ($failed) { "$failed checks failed"; exit 1 }; 'Every check passed'

@@ -20,6 +20,9 @@ struct Image {
 };
 using Picture = std::shared_ptr<const Image>;
 
+/// What a website answered. Status 0 means there was no connection.
+struct Reply { int status = 0; std::string body; };
+
 /// A file read straight from disk when needed, so it takes no memory of its own.
 class Mapped {
 public:

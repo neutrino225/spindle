@@ -1,7 +1,8 @@
 #include "desktop.h"
-#include "library.h"
 #include "menu.h"
 #include "pictures.h"
+#include "web.h"
+#include "../core/updates.h"
 #include <objbase.h>
 #include <algorithm>
 #include <shellapi.h>
@@ -39,13 +40,14 @@ public:
         desktop = std::make_unique<Desktop>(here + "/Scenes", support, [this](const PlayerState& s, CoverKeeper::Done d) { media.artwork(s, std::move(d)); }, world());
         media.onPoint = [this](Player who, const std::optional<PlayPoint>& p) { if (!playing.current || playing.current->player != who) return; if (p) desktop->lyrics.moved(*p); else desktop->lyrics.follow(playing.current); };
         menu.onPick = [this](Item i, int n) { picked(i, n); }; media.onState = [this](const PlayerState& s) { playing.apply(s); desktop->music(*playing.current); desktop->retryCover(); };
-        icon(NIM_ADD); desktop->show(); media.start();
+        updates.onChange = [this] { note("newer version: %s", updates.available() ? updates.available()->c_str() : "none"); icon(NIM_MODIFY); };
+        icon(NIM_ADD); desktop->show(); media.start(); updates.turn(setting(L"CheckForUpdates", L"1") != L"0");
 
         MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { if (runPosted(m)) continue; TranslateMessage(&m); DispatchMessageW(&m); }
         icon(NIM_DELETE); menu.close(); desktop->hide(); ExitProcess(0);
     }
 private:
-    std::unique_ptr<Desktop> desktop; Media media; NowPlaying playing; Menu menu; UINT taskbar = 0, again = 0; UINT_PTR alarm = 0; HICON image = nullptr;
+    std::unique_ptr<Desktop> desktop; Media media; NowPlaying playing; Menu menu; UINT taskbar = 0, again = 0; UINT_PTR alarm = 0, daily = 0; HICON image = nullptr; Updates updates{github(), VERSION};
 
     LyricsFollower::World world() {
         LyricsFollower::World w; w.now = seconds; w.sleep = [this] { cancel(alarm); }; w.quiet = [this] { media.quiet(); };
@@ -54,13 +56,27 @@ private:
         w.look = [](const Track& t, std::optional<double> length, std::function<void(library::Found)> done) { background([t, length, done] { auto f = library::look(t, length, askLibrary); note("lyrics looked up: %s", f.failed ? "no answer" : f.lyrics ? "found" : "not there"); post([done, f] { done(f); }); }); };
         return w;
     }
+    Updates::World github() {
+        Updates::World w; w.now = [] { return double(GetTickCount64()) / 1000; }; w.sleep = [this] { cancel(daily); };
+        w.wake = [this](double s, std::function<void()> f) { cancel(daily); daily = later(int(s * 1000), [this, f = std::move(f)] { daily = 0; f(); }, s > 3600 ? 3600000 : 5000); };      // Windows picks a moment when it is awake anyway
+        w.ask = [](auto done) { background([done] { Reply r = askGitHub(Updates::path); note("looked for a newer version: %d", r.status); post([done, r] { done(r.status == 200 ? std::optional(r.body) : std::nullopt); }); }); };
+        return w;
+    }
+    /// In the user's browser.
+    static void visit(const std::string& address) {
+        background([address] {
+            bool ready = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)); std::wstring a = wide(address);
+            SHELLEXECUTEINFOW e{}; e.cbSize = sizeof e; e.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI; e.lpVerb = L"open"; e.lpFile = a.c_str(); e.nShow = SW_SHOWNORMAL; bool ok = ShellExecuteExW(&e); note("opened %s: %d", address.c_str(), ok);
+            if (ready) CoUninitialize();
+        });
+    }
     void icon(DWORD what) {
         NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = mainWindow; n.uID = 1;
         if (what != NIM_DELETE) {
-            HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr); int size = GetSystemMetricsForDpi(SM_CXSMICON, bar ? GetDpiForWindow(bar) : GetDpiForSystem()); Image i = trayIcon(size, !taskbarIsLight());
+            HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr); int size = GetSystemMetricsForDpi(SM_CXSMICON, bar ? GetDpiForWindow(bar) : GetDpiForSystem()); bool newer = updates.available().has_value(); Image i = trayIcon(size, !taskbarIsLight(), newer);
             for (size_t k = 0; k < i.px.size(); k += 4) if (i.px[k + 3]) for (int q = 0; q < 3; q++) i.px[k + q] = uint8_t(i.px[k + q] * 255 / i.px[k + 3]);       // icons are not multiplied by alpha
             HBITMAP c = CreateBitmap(size, size, 1, 32, i.px.data()), mask = CreateBitmap(size, size, 1, 1, nullptr); ICONINFO f{TRUE, 0, 0, mask, c}; HICON old = std::exchange(image, CreateIconIndirect(&f)); DeleteObject(c); DeleteObject(mask);
-            n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP; n.hIcon = image; n.uCallbackMessage = WM_TRAY; lstrcpynW(n.szTip, L"Spindle", 128);
+            n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP; n.hIcon = image; n.uCallbackMessage = WM_TRAY; lstrcpynW(n.szTip, newer ? L"Spindle, update available" : L"Spindle", 128);
             if (!Shell_NotifyIconW(what, &n) && what == NIM_MODIFY) { what = NIM_ADD; Shell_NotifyIconW(NIM_ADD, &n); }
             if (what == NIM_ADD) { n.uVersion = NOTIFYICON_VERSION_4; Shell_NotifyIconW(NIM_SETVERSION, &n); }
             if (old) DestroyIcon(old);
@@ -69,7 +85,7 @@ private:
     void openMenu() {
         if (menu.isOpen()) { menu.close(); return; }
         if (menu.justClosed()) return;
-        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.missing = s.lyrics && desktop->lyrics.isMissing();
+        MenuState s; s.track = desktop->track(); s.cover = desktop->cover(); s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); s.update = updates.available().value_or("");
         for (size_t i = 0; i < s.rooms.size(); i++) { s.pictures.push_back(readPicture(s.rooms[i].folder + "/room.jpg", 480)); if (s.rooms[i].id == desktop->room) s.room = int(i); }
         NOTIFYICONIDENTIFIER id{}; id.cbSize = sizeof id; id.hWnd = mainWindow; id.uID = 1; RECT r;
         if (FAILED(Shell_NotifyIconGetRect(&id, &r))) { POINT p; GetCursorPos(&p); r = {p.x, p.y, p.x + 1, p.y + 1}; }
@@ -81,6 +97,8 @@ private:
         case Item::battery: desktop->setSpinOnBattery(!desktop->spinOnBattery()); break;
         case Item::lyrics: desktop->setShowLyrics(!desktop->showLyrics()); break;
         case Item::login: setOpensAtLogin(!opensAtLogin()); break;
+        case Item::update: if (updates.available()) visit(Updates::page(*updates.available())); break;
+        case Item::checking: setSetting(L"CheckForUpdates", updates.isOn() ? L"0" : L"1"); updates.turn(!updates.isOn()); break;
         case Item::visible: desktop->shown() ? desktop->hide() : desktop->show(); break;
         case Item::quit: PostQuitMessage(0); break;
         default: break;
@@ -95,7 +113,8 @@ private:
         case WM_TRAY: if (LOWORD(l) == NIN_SELECT || LOWORD(l) == NIN_KEYSELECT || LOWORD(l) == WM_CONTEXTMENU) a->openMenu(); return 0;
         case WM_SETTINGCHANGE: if (l && !lstrcmpW(reinterpret_cast<LPCWSTR>(l), L"ImmersiveColorSet")) a->icon(NIM_MODIFY); a->desktop->heard(m, w, l); return 0;
         case WM_DISPLAYCHANGE: a->icon(NIM_MODIFY); a->desktop->heard(m, w, l); return 0;
-        case WM_POWERBROADCAST: case WM_WTSSESSION_CHANGE: a->desktop->heard(m, w, l); return TRUE;
+        case WM_POWERBROADCAST: if (w == PBT_APMRESUMEAUTOMATIC) a->updates.resumed(); [[fallthrough]];
+        case WM_WTSSESSION_CHANGE: a->desktop->heard(m, w, l); return TRUE;
         case WM_QUERYENDSESSION: return TRUE;
         case WM_ENDSESSION: if (w) a->icon(NIM_DELETE); return 0;
         case WM_CLOSE: PostQuitMessage(0); return 0;

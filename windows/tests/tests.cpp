@@ -5,6 +5,7 @@
 #include "../src/core/motion.h"
 #include "../src/core/music.h"
 #include "../src/core/pack.h"
+#include "../src/core/updates.h"
 #include "picture.h"
 #include <cstdio>
 #include <set>
@@ -163,10 +164,61 @@ TEST(menu_saysWhatIsPlaying) {
     CHECK(!s.lyrics); CHECK(s.label({Item::lyrics, 0, {}}) == "Show Lyrics"); CHECK(s.lyricsNote() == "Looks up each song on lrclib.net"); s.missing = true; CHECK(s.lyricsNote() == "No timed lyrics found for this song");
 }
 TEST(menu_keysReachEverythingAndComeBack) {
-    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 9); std::set<int> seen; int at = -1; for (int i = 0; i < 7; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 6 && at == 1);
-    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 8 && l.move(8, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 8);
+    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 10); std::set<int> seen; int at = -1; for (int i = 0; i < 8; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 7 && at == 1);
+    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 9 && l.move(9, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 9);
     for (auto& a : l.rows) for (auto& b : l.rows) if (&a != &b) CHECK(a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h);
 }
+TEST(menu_newerVersionComesFirst) {
+    using K = MenuLayout::Key; MenuLayout l(3, true), old(3); CHECK(l.rows[0].item == Item::update && l.rows[1].item == Item::song && l.rows.size() == old.rows.size() + 1 && l.lines.size() == old.lines.size() + 1 && l.height > old.height);
+    CHECK(l.lines[0] > l.rows[0].box.y + l.rows[0].box.h && l.lines[0] < l.rows[1].box.y);
+    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 10 && l.move(10, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
+    MenuLayout five(5, true); CHECK(five.move(2, K::down) == 5 && five.move(5, K::up) == 2 && five.move(4, K::down) == 7 && five.move(6, K::right) == 2); MenuLayout none(0, true); CHECK(none.move(0, K::down) == 2 && none.move(2, K::up) == 0);
+    MenuState s; s.update = "1.2.0"; CHECK(s.label(l.rows[0]) == "Update to Spindle 1.2.0…"); CHECK(s.checking && s.label({Item::checking, 0, {}}) == "Check for Updates" && s.isChecked({Item::checking, 0, {}})); s.checking = false; CHECK(!s.isChecked({Item::checking, 0, {}}) && !s.isChecked(l.rows[0]) && !s.isChecked({Item::quit, 0, {}}));
+}
+TEST(tray_dotStandsApart) {
+    for (int size : {16, 20, 24, 32}) for (bool white : {false, true}) {
+        Image a = trayIcon(size, white), b = trayIcon(size, white, true); float k = size / 18.f;
+        auto alpha = [&](const Image& i, float x, float y) { return int(i.at(std::min(size - 1, int(x * k)), std::min(size - 1, int(y * k)))[3]); };
+        CHECK(alpha(b, 14.6f, 14.6f) == 255 && alpha(a, 14.6f, 14.6f) == 0); CHECK(alpha(b, 11.2f, 13.2f) < 100); CHECK(alpha(a, 15.4f, 6) == alpha(b, 15.4f, 6));
+        for (size_t p = 0; p < b.px.size(); p += 4) CHECK(b.px[p] == (white ? b.px[p + 3] : 0));
+    }
+}
+
+static std::string release(const std::string& tag, const std::string& file = "Spindle-Setup.exe", const std::string& state = "uploaded", const char* draft = "false", const char* early = "false") {
+    return "{\"url\":\"https://example.com\",\"tag_name\":\"" + tag + "\",\"draft\":" + draft + ",\"prerelease\":" + early + ",\"author\":{\"id\":1},\"assets\":[{\"name\":\"Spindle.dmg\",\"state\":\"uploaded\",\"uploader\":{\"login\":\"x\"}},{\"name\":\"" + file + "\",\"state\":\"" + state + "\"}],\"body\":\"\"}";
+}
+TEST(updates_onlyAFinishedNewerVersionCounts) {
+    auto n = [](const std::string& a) { return Updates::newer("1.9.0", a).value_or(""); };
+    CHECK(n(release("v1.10.0")) == "1.10.0"); CHECK(n(release("v1.9.1")) == "1.9.1"); CHECK(n(release("v2.0.0")) == "2.0.0"); CHECK(n(release("v01.10.0")) == "1.10.0");
+    for (const char* t : {"v1.9.0", "v1.8.9", "v0.99.99", "1.10.0", "V1.10.0", "v1.10", "v1.10.0.1", "v1.10.0-beta", "v1..0", "v.1.2", "v1.10.", "v1.-1.0", "v+2.0.0", "v 2.0.0", "v2.0.0 ", "v1.10.0/../../evil", "v9999999999999999999.0.0", "v२.0.0", "v", ""}) CHECK(n(release(t)).empty());
+    CHECK(n(release("v2.0.0", "Other.exe")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "starter")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "true")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "false", "true")).empty());
+    CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "null")).empty()); CHECK(n(release("v2.0.0", "Spindle-Setup.exe", "uploaded", "\"false\"")).empty());
+    for (const char* a : {"", "<html>", "{}", "[]", "null", "{\"tag_name\":\"v2.0.0\"}", "{\"tag_name\":2}"}) CHECK(n(a).empty());
+    std::string cut = release("v2.0.0"); CHECK(n(cut.substr(0, cut.size() - 1)).empty()); CHECK(!Updates::newer("", release("v2.0.0")));
+    CHECK(Updates::page("1.10.0") == "https://github.com/neutrino225/spindle/releases/tag/v1.10.0");
+}
+namespace { struct Post {
+    double t = 0, at = -1; std::function<void()> alarm; std::optional<std::string> answer = release("v1.2.0"); int asks = 0, changes = 0; bool slow = false; std::function<void(std::optional<std::string>)> waiting;
+    Updates u{{[this] { return t; }, [this](double s, std::function<void()> f) { at = t + s; alarm = std::move(f); }, [this] { alarm = nullptr; }, [this](auto done) { asks++; if (slow) waiting = done; else done(answer); }}, "1.1.0"};
+    Post() { u.onChange = [this] { changes++; }; }
+    void run(double s) { double end = t + s; while (alarm && at <= end) { t = at; auto f = std::exchange(alarm, nullptr); f(); } t = end; }
+}; }
+TEST(updates_looksSoonThenOnceADay) {
+    Post p; p.run(100); CHECK(!p.asks && !p.u.isOn()); p.u.turn(true); p.run(9); CHECK(!p.asks); p.run(2); CHECK(p.asks == 1 && p.u.available() == "1.2.0" && p.changes == 1);
+    p.run(Updates::day - 5); CHECK(p.asks == 1); p.run(5); CHECK(p.asks == 2 && p.changes == 1); p.answer.reset(); p.run(Updates::day); CHECK(p.asks == 3 && p.u.available() == "1.2.0");      // still true while offline
+    p.answer = release("v1.1.0"); p.run(Updates::day); CHECK(!p.u.available() && p.changes == 2);
+}
+TEST(updates_offAsksNothingAndOnStartsAgain) {
+    Post p; p.u.turn(true); p.run(20); p.u.turn(false); CHECK(!p.u.available() && p.changes == 2); p.run(3 * Updates::day); CHECK(p.asks == 1); p.u.resumed(); p.run(3 * Updates::day); CHECK(p.asks == 1);
+    p.u.turn(true); p.u.turn(true); p.run(11); CHECK(p.asks == 2 && p.u.available() == "1.2.0"); p.run(Updates::day); CHECK(p.asks == 3);
+    p.slow = true; p.run(Updates::day); p.u.turn(false); p.waiting(p.answer); CHECK(!p.u.available());      // an answer that comes after switching off
+    p.u.turn(true); p.waiting(p.answer); CHECK(!p.u.available());
+}
+TEST(updates_afterSleep) {
+    Post p; p.u.turn(true); p.u.resumed(); p.run(11); CHECK(p.asks == 1); p.t += 3600; p.u.resumed(); p.run(60); CHECK(p.asks == 1);
+    p.t += 2 * Updates::day; p.u.resumed(); p.run(5); CHECK(p.asks == 1); p.run(6); CHECK(p.asks == 2); p.run(Updates::day); CHECK(p.asks == 3);
+}
+
 TEST(menu_staysOnTheScreen) {
     Rect work{0, 0, 1920, 1032}; Rect r = placeMenu({1700, 1040, 1724, 1070}, work, 296, 340, 8); CHECK(r.y1 == 1024 && r.x0 > 1500); r = placeMenu({1900, 1040, 1919, 1070}, work, 296, 340, 8); CHECK(r.x1 == 1912);
     r = placeMenu({900, 0, 920, 40}, {0, 48, 1920, 1080}, 296, 340, 8); CHECK(r.y0 == 56); r = placeMenu({5, 900, 30, 920}, {48, 0, 1920, 1080}, 296, 340, 8); CHECK(r.x0 == 56); r = placeMenu({1000, 900, 1020, 920}, work, 296, 340, 8); CHECK(r.y1 == 892);

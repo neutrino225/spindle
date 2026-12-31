@@ -39,7 +39,7 @@ std::optional<Pick> pick(const std::vector<Answer>& all, const Track& t, double 
 /// The title without extras such as (From "A Film"), [Live] or - Remastered 2011.
 std::string plain(const std::string& title);
 
-struct Reply { int status = 0; std::string body; };      // 0: no connection
+using spindle::Reply;
 using Get = std::function<Reply(const std::string& path)>;
 struct Found { bool failed = false; std::optional<Lyrics> lyrics; };
 /// Looks a song up, asking as little as possible. Failed means it could not find out.

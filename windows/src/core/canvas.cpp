@@ -32,10 +32,14 @@ void Canvas::picture(const Image& p, RectF r, float rad) {
         const uint8_t* q = f.at(std::clamp(x - x0, 0, w - 1), std::clamp(y - y0, 0, h - 1)); return Colour{q[2] / 255.f, q[1] / 255.f, q[0] / 255.f}; });
 }
 
-Image trayIcon(int size, bool white) {
+Image trayIcon(int size, bool white, bool dot) {
     Image i(size, size); Canvas c(i); float k = size / 18.f, v = white ? 1 : 0; Colour ink{v, v, v};
     c.ring({(7.4f - 5.9f) * k, (10.2f - 5.9f) * k, 11.8f * k, 11.8f * k}, 5.9f * k, 1.5f * k, ink); c.disc(7.4f * k, 10.2f * k, 1.7f * k, ink); c.disc(15.4f * k, 2.9f * k, 1.5f * k, ink);
     c.line(15.4f * k, 3 * k, 15.4f * k, 9.6f * k, 1.6f * k, ink); c.line(15.4f * k, 9.6f * k, 12.7f * k, 12.6f * k, 1.6f * k, ink);
+    if (dot) {       // with a clear ring round it, so that it reads as a dot on any taskbar
+        const float x = 14.6f * k, y = 14.6f * k; for (int v = 0; v < size; v++) for (int u = 0; u < size; u++) { float left = std::clamp(std::hypot(u + 0.5f - x, v + 0.5f - y) - 4.4f * k + 0.5f, 0.f, 1.f); uint8_t* p = i.at(u, v); for (int n = 0; n < 4; n++) p[n] = uint8_t(std::lround(p[n] * left)); }
+        c.disc(x, y, 3 * k, ink);
+    }
     return i;       // black or white, multiplied by alpha: see paint
 }
 
@@ -45,45 +49,49 @@ Theme Theme::make(bool d, Colour accent) {
             {v, v, v, d ? 0.36f : 0.30f}, {v, v, v, d ? 0.08f : 0.06f}, {v, v, v, d ? 0.06f : 0.04f}, {v, v, v, d ? 0.04f : 0.025f}, {v, v, v, d ? 0.09f : 0.08f}, accent};
 }
 
-MenuLayout::MenuLayout(int n) {
+MenuLayout::MenuLayout(int n, bool update) {
     const float side = 12, gap = 6; float y = 4;
+    auto line = [&] { lines.push_back(y + 4); y += 9; };
+    auto row = [&](Item i, float h = 34) { rows.push_back({i, 0, {4, y, width - 8, h}}); y += h; };
+    if (update) { row(Item::update); line(); }
     rows.push_back({Item::song, 0, {4, y, width - 8, 64}}); y += 64;
     if (n > 1) {
         int across = std::min(3, n); float w = std::floor((width - 2 * side - gap * (across - 1)) / across), h = std::round(w * 9 / 14) + 26;
         for (int i = 0; i < n; i++) rows.push_back({Item::room, i, {side + (i % 3) * (w + gap), y + 2 + (i / 3) * (h + gap), w, h}});
         y += 2 + ((n + 2) / 3) * (h + gap);
     }
-    auto line = [&] { lines.push_back(y + 4); y += 9; };
-    auto row = [&](Item i, float h = 34) { rows.push_back({i, 0, {4, y, width - 8, h}}); y += h; };
-    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::login); line(); row(Item::visible); row(Item::quit); height = y + 4;
+    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::login); row(Item::checking); line(); row(Item::visible); row(Item::quit); height = y + 4;
 }
 int MenuLayout::move(int from, Key k) const {
     std::vector<int> stops; for (int i = 0; i < int(rows.size()); i++) if (rows[i].item != Item::song) stops.push_back(i);
     if (from < 0 || rows[from].item == Item::song) return k == Key::up ? stops.back() : stops.front();
-    int at = int(std::find(stops.begin(), stops.end(), from) - stops.begin()), n = int(stops.size()), rooms = 0;
+    int at = int(std::find(stops.begin(), stops.end(), from) - stops.begin()), n = int(stops.size()), rooms = 0, first = rows[stops[0]].item == Item::update;      // where the rooms begin
     for (int s : stops) rooms += rows[s].item == Item::room;
-    if (k == Key::left || k == Key::right) return rows[from].item != Item::room ? from : stops[(at + (k == Key::left ? rooms - 1 : 1)) % rooms];
+    if (k == Key::left || k == Key::right) return rows[from].item != Item::room ? from : stops[first + (at - first + (k == Key::left ? rooms - 1 : 1)) % rooms];
     if (rows[from].item != Item::room) { int to = at + (k == Key::down ? 1 : n - 1); return to < n ? stops[to] : to == n ? stops[0] : stops[to % n]; }
-    int to = at + (k == Key::down ? 3 : -3);
-    if (k == Key::down) return to < rooms ? stops[to] : stops[rooms % n];
-    return to >= 0 ? stops[to] : stops[n - 1];
+    int to = at - first + (k == Key::down ? 3 : -3);
+    if (k == Key::down) return stops[(first + std::min(to, rooms)) % n];
+    return stops[(first + std::max(to, -1) + n) % n];
 }
 
 std::string MenuState::title() const { return !track ? "Nothing playing" : track->title.empty() ? track->album : track->title; }
 std::string MenuState::artist() const { return track ? track->artist : "Try Spotify or Apple Music"; }
 std::string MenuState::label(const MenuRow& r) const {
     switch (r.item) {
+    case Item::update: return "Update to Spindle " + update + "…";
     case Item::song: return artist().empty() ? title() : title() + ", " + artist();
     case Item::room: return rooms[r.index].title();
     case Item::battery: return "Keep Spinning on Battery";
     case Item::lyrics: return "Show Lyrics";
     case Item::login: return "Open at Login";
+    case Item::checking: return "Check for Updates";
     case Item::visible: return shown ? "Hide Spindle" : "Show Spindle";
     default: return "Quit Spindle";
     }
 }
 
 std::string MenuState::lyricsNote() const { return missing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net"; }
+bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::login ? login : r.item == Item::checking && checking; }
 
 Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k, const Text& text) {
     Image im(int(std::lround(MenuLayout::width * k)), int(std::lround(l.height * k))); Canvas c(im); c.fill(t.back);
@@ -107,7 +115,8 @@ Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k,
         } else {
             if (hot || down) c.round(px(b), 4 * k, down ? t.press : t.hover);
             if (hot && s.keys) c.ring(px(b).inset(1 * k), 3 * k, 2 * k, t.text);
-            if ((r.item == Item::battery && s.battery) || (r.item == Item::lyrics && s.lyrics) || (r.item == Item::login && s.login)) {
+            if (r.item == Item::update) c.disc((b.x + 17) * k, (b.y + 17) * k, 3.5f * k, t.accent);      // the same dot as on the icon by the clock
+            if (s.isChecked(r)) {
                 float x = (b.x + 12) * k, y = (b.y + 17) * k; c.line(x, y, x + 3.6f * k, y + 3.8f * k, 1.4f * k, t.text); c.line(x + 3.6f * k, y + 3.8f * k, x + 10.6f * k, y - 4.2f * k, 1.4f * k, t.text);
             }
             bool two = r.item == Item::lyrics; text(im, name, px({b.x + 34, b.y + (two ? 6 : 0), b.w - 74, two ? 20 : b.h}), Style::body, t.text, false, false);
