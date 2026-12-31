@@ -16,6 +16,7 @@ void NeedleButton::place(HWND holder, const std::string& room, bool down, RECT r
         double l = std::hypot(s->x1 - s->x0, s->y1 - s->y0), nx = -(s->y1 - s->y0) / l * s->thick / 2, ny = (s->x1 - s->x0) / l * s->thick / 2; auto at = [](double x, double y) { return POINT{LONG(std::lround(x)), LONG(std::lround(y))}; };
         POINT q[] = {at(s->x0 + nx, s->y0 + ny), at(s->x1 + nx, s->y1 + ny), at(s->x1 - nx, s->y1 - ny), at(s->x0 - nx, s->y0 - ny)};
         HRGN all = CreatePolygonRgn(q, 4, WINDING), head = CreateEllipticRgn(int(s->x1 - s->rx), int(s->y1 - s->ry), int(s->x1 + s->rx), int(s->y1 + s->ry)); CombineRgn(all, all, head, RGN_OR); DeleteObject(head);
+        double c = s->thick / 2; HRGN pivot = CreateEllipticRgn(int(s->x0 - c), int(s->y0 - c), int(s->x0 + c) + 1, int(s->y0 + c) + 1); CombineRgn(all, all, pivot, RGN_OR); DeleteObject(pivot);       // the line has round ends
         if (!SetWindowRgn(hwnd, all, FALSE)) DeleteObject(all);
         shaped = now;
     }
