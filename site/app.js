@@ -58,18 +58,18 @@ function stops() {
   const w = view.clientWidth, h = view.clientHeight, stop = (k, x, y, sx, sy) => ({ k, x: sx - x * k, y: sy - y * k })
   if (narrow.matches) {
     const k = w / 1260, wide = stop(k, 1085, 1040, w / 2, h - 235), glass = Math.max(w / 800, h * .31 / 520)
-    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 1060, 1040, w / 2, h * .5), stop(w / 560, 900, 810, w / 2, h * .33), stop(w / 620, 1397, 704, w / 2, h * .31), stop(w / 660, 906, 1000, w / 2, h * .4), stop(glass, 780, 285, w / 2, Math.min(h * .31, 285 * glass)), stop(w / 480, 830, 838, w / 2, h * .31), stop(w / 560, 830, 838, w / 2, h * .31), stop(Math.max(w / 1160, h * .52 / 1248), 1060, 1040, w / 2, h * .5)]
+    return [wide, stop(Math.max(w / 1160, h * .52 / 1248), 1060, 1040, w / 2, h * .5), stop(w / 560, 900, 810, w / 2, h * .33), stop(w / 620, 1397, 704, w / 2, h * .31), stop(w / 660, 906, 1000, w / 2, h * .4), stop(w / 330, 1065, 990, w / 2, h * .4), stop(glass, 780, 285, w / 2, Math.min(h * .31, 285 * glass)), stop(w / 480, 830, 838, w / 2, h * .31), stop(w / 560, 830, 838, w / 2, h * .31), stop(Math.max(w / 1160, h * .52 / 1248), 1060, 1040, w / 2, h * .5)]
   }
   const k = Math.min(Math.max(w / 1920, h / 1248), h * .54 / 542), wide = { k, x: (w - 1920 * k) / 2, y: Math.max(h - 1248 * k, Math.min(0, h - 130 - 1040 * k)) }
   const glass = Math.max(w / 1500, h / 860)     // the words are near the top of the picture, so never show what's above it
-  return [wide, wide, stop(Math.max(w / 960, h / 600), 920, 820, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 1397, 704, w * .695, h * .5), stop(Math.max(w / 830, h / 560), 906, 1000, w / 2, h * .4), stop(glass, 780, 285, w * .31, Math.min(h * .5, 285 * glass)), stop(Math.max(w / 800, h / 500), 830, 838, w * .33, h * .52), stop(Math.max(w / 1020, h / 640), 830, 838, w * .32, h * .52), wide]
+  return [wide, wide, stop(Math.max(w / 960, h / 600), 920, 820, w * .36, h * .5), stop(Math.max(w / 1150, h / 720), 1397, 704, w * .695, h * .5), stop(Math.max(w / 830, h / 560), 906, 1000, w / 2, h * .4), stop(Math.max(w / 560, h / 380), 1020, 985, w / 2, h * .36), stop(glass, 780, 285, w * .31, Math.min(h * .5, 285 * glass)), stop(Math.max(w / 800, h / 500), 830, 838, w * .33, h * .52), stop(Math.max(w / 1020, h / 640), 830, 838, w * .32, h * .52), wide]
 }
 const mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * t * (t * (6 * t - 15) + 10)
 function camera() {                            // hold at each stop, travel between them
-  const s = stops(), w = view.clientWidth, h = view.clientHeight, i = Math.min(7, Math.floor(pos)), t = ease(Math.max(0, Math.min(1, (pos - i - .22) / .56)))
+  const s = stops(), w = view.clientWidth, h = view.clientHeight, i = Math.min(8, Math.floor(pos)), t = ease(Math.max(0, Math.min(1, (pos - i - .22) / .56)))
   const a = s[i], b = s[i + 1], k = a.k * (b.k / a.k) ** t, u = Math.abs(b.k - a.k) < 1e-4 ? t : (k - a.k) / (b.k - a.k)
   $('stage').style.transform = `translate(${mix(a.x, b.x, u)}px,${mix(a.y, b.y, u)}px) scale(${k})`
-  const far = n => n === 1 || n === 8 ? 1 : 0, m = mix(far(i), far(i + 1), t), lens = $('lens').style       // how far the view has pulled back to show the Mac
+  const far = n => n === 1 || n === 9 ? 1 : 0, m = mix(far(i), far(i + 1), t), lens = $('lens').style       // how far the view has pulled back to show the Mac
   if (narrow.matches) { lens.transform = `translateY(${72 * m}px) scale(${1 - .1 * m})`; lens.transformOrigin = '50% 0'; lens.clipPath = m ? `inset(0 0 ${44 * m}% 0 round ${22 * m}px)` : ''; lens.boxShadow = '' }
   else { lens.transform = `translate(${w * .165 * m}px,${h * .02 * m}px) scale(${1 - .42 * m})`; lens.transformOrigin = ''; lens.clipPath = ''; lens.borderRadius = 26 * m + 'px'; lens.boxShadow = m ? '0 0 0 18px #0b0505,0 0 0 20.5px #7f372b,0 4rem 7rem 1rem #0b0505' : '' }
   chapter(Math.round(pos))
@@ -80,13 +80,13 @@ function chapter(n) {
   for (const c of chapters) c.classList.toggle('on', +c.dataset.chapter === n)
   if (n === 2 && from >= 0 && !calm.matches) { setPlaying(false); setTimeout(() => at === 2 && setPlaying(true), 1000) }       // show the needle going down
   else if (from >= 0 && !playing && n !== 2) setPlaying(true)
-  if (n === 1 || n === 8) settle(n); ten(); cover(); sing()
+  if (n === 1 || n === 9) settle(n); ten(); cover(); sing(); if ((n === 5) !== (from === 5) && info) title(); dance()
 }
 // Lyrics on the window: pictures of the app's own writing, each laid over the last
 const lines = [0, 1, 2].map(() => Object.assign(new Image(), { alt: '' })); let line = 0, singing
 function sing() {
   if (at >= 3 && !lines[0].src) lines.forEach((l, n) => { l.src = `img/rain/lyric${n}.webp` })
-  clearInterval(singing); if (at !== 5 || away || document.hidden) return
+  clearInterval(singing); if (at !== 6 || away || document.hidden) return
   if (!$('glass').firstChild) $('glass').append(lines[0])
   if (!calm.matches) singing = setInterval(async () => {
     const l = lines[(line + 1) % 3]; await l.decode().catch(() => {}); line = lines.indexOf(l); $('glass').append(l); l.animate([{ opacity: 0 }, { opacity: 1 }], 500)
@@ -97,7 +97,7 @@ function step() {                              // follow the scroll with a littl
   camera()
 }
 function scrolled() {
-  const r = $('story').getBoundingClientRect(); view.classList.toggle('left-behind', r.bottom < innerHeight * .9); goal = Math.max(0, Math.min(1, -r.top / (r.height - innerHeight))) * 8
+  const r = $('story').getBoundingClientRect(); view.classList.toggle('left-behind', r.bottom < innerHeight * .9); goal = Math.max(0, Math.min(1, -r.top / (r.height - innerHeight))) * 9
   if (calm.matches) { pos = Math.round(goal); return camera() }
   if (!running && goal !== pos) { running = true; requestAnimationFrame(step) }
 }
@@ -114,13 +114,39 @@ function show(text) {                          // the same 178 by 13 dots as the
   const s = small.getContext('2d', { willReadFrequently: true }); s.font = '9px Monaco, monospace'; s.fillStyle = '#fff'
   text = text.toUpperCase().slice(0, 29); for (let i = 0; i < text.length; i++) s.fillText(text[i], 5 + i * 6 - Math.max(0, text.length * 6 - 172), 10)
   const on = s.getImageData(0, 0, 178, 13).data, c = $('display').getContext('2d'); c.clearRect(0, 0, 1424, 104)
-  for (let y = 0; y < 13; y++) for (let x = 0; x < 178; x++) { c.fillStyle = on[(y * 178 + x) * 4 + 3] > 110 ? info.lit : info.dim; c.fillRect(x * 8 + .6, y * 8 + .6, 6.8, 6.8) }
+  for (let y = 0; y < 13; y++) for (let x = 0; x < 178; x++) dot(c, x, y, on[(y * 178 + x) * 4 + 3] > 110)
+}
+const dot = (c, x, y, on) => { c.fillStyle = on ? info.lit : info.dim; c.fillRect(x * 8 + .6, y * 8 + .6, 6.8, 6.8) }
+function title() {                             // beside the bars there is room for 23 letters, and the artist is cut short first
+  const [song, artist] = RECORDS[record], room = 20 - song.length
+  show(at !== 5 || artist.length <= room ? `${song} - ${artist}` : room < 5 ? song : `${song} - ${artist.slice(0, room - 1).trim()}…`); if (at === 5) bars()
+}
+// The visualizer: ten bars that jump up and sink, each with a dot that falls more slowly, as in the app. A page hears no music, so they follow a beat of their own.
+const heights = Array(10).fill(0), peaks = Array(10).fill(0); let dancing, beat = 0
+function bars() {
+  const c = $('display').getContext('2d'); c.clearRect(145 * 8, 0, 30 * 8, 104)
+  for (let b = 0; b < 10; b++) for (let x = 0; x < 3; x++) for (let y = 0; y < 13; y++) dot(c, 145 + b * 3 + x, y, x < 2 && (11 - y >= 0 && 11 - y < Math.round(heights[b] * 9) || peaks[b] > .05 && 11 - y === Math.round(peaks[b] * 10)))
+}
+function dance() {
+  clearInterval(dancing); if (at !== 5 || !info) return
+  if (calm.matches) { [.9, .7, .55, .62, .4, .5, .72, .38, .3, .2].forEach((v, b) => { heights[b] = v; peaks[b] = Math.min(1, v + .15) }); return bars() }
+  if (away || document.hidden) return
+  dancing = setInterval(() => {
+    const dt = 1 / 16; if (playing) beat += dt * 1.75                                       // 105 beats a minute
+    const since = (every, late = 0) => (beat + every - late) % every, hit = (t, how) => Math.exp(-t * how)
+    for (let b = 0; b < 10; b++) {
+      const kick = hit(since(2), 3) + .7 * hit(since(4, 2.5), 3), snare = hit(since(2, 1), 4), hat = hit(since(.5), 5), tune = .5 + .5 * Math.sin(Math.floor(beat * 2) * 2.4 + b * 1.7)
+      const v = playing ? Math.min(1, kick * Math.max(0, 1 - b / 3.2) + snare * Math.max(0, .8 - Math.abs(b - 5) / 5) + hat * Math.max(0, (b - 5) / 7) + tune * (b > 1 && b < 8 ? .75 : .3)) : 0
+      heights[b] = v > heights[b] ? heights[b] + (v - heights[b]) * .8 : Math.max(v, heights[b] - 1.95 * dt); peaks[b] = Math.max(heights[b], peaks[b] - .675 * dt)
+    }
+    bars()
+  }, 1000 / 16)
 }
 const ready = {}                               // pictures already fetched and decoded
 const fetchRecord = (id, n) => ready[id + n] ??= Promise.all(['cover', 'label'].map(k => { const i = new Image(); i.src = `img/${id}/${k}${n}.webp`; return i.decode().then(() => i, () => i) }))
 async function draw() {                        // the old record stays up until the new one is ready to show
   const id = scene, n = record, at = `img/${id}/`; await fetchRecord(id, n); if (id !== scene || n !== record) return
-  $('now').style.backgroundImage = `url(${at}cover${n}.webp)`; $('label').style.backgroundImage = `url(${at}label${n}.webp)`; show(RECORDS[n].slice(0, 2).join(' - '))
+  $('now').style.backgroundImage = `url(${at}cover${n}.webp)`; $('label').style.backgroundImage = `url(${at}label${n}.webp)`; title()
   fetchRecord(id, (n + 1) % RECORDS.length)
 }
 function lift() { $('arm').style.backgroundPosition = `0 ${frame / 6 * 100}%` }
@@ -177,12 +203,12 @@ $('rooms').addEventListener('touchend', e => {
 const note = $('note'); let hold
 const zoom = () => $('lens').getBoundingClientRect().width / $('lens').offsetWidth
 function settle(n) {                          // where the window comes to rest: anywhere, or right over the record
-  note.style.left = note.style.top = ''; if (n !== 8) return
-  const s = stops()[8]; move(s.x + 830 * s.k - note.offsetWidth / 2, s.y + 848 * s.k - note.offsetHeight / 2)
+  note.style.left = note.style.top = ''; if (n !== 9) return
+  const s = stops()[9]; move(s.x + 830 * s.k - note.offsetWidth / 2, s.y + 848 * s.k - note.offsetHeight / 2)
 }
 function cover() {                             // the record waits while the window is over it
   const n = note.getBoundingClientRect(), l = $('label').getBoundingClientRect(), x = l.x + l.width / 2, y = l.y + l.height / 2
-  covered = at === 8 && x > n.left && x < n.right && y > n.top && y < n.bottom; spin()
+  covered = at === 9 && x > n.left && x < n.right && y > n.top && y < n.bottom; spin()
 }
 note.ontransitionend = cover
 function move(x, y) { const d = $('desk'); note.style.left = Math.max(0, Math.min(x, d.clientWidth - note.offsetWidth)) + 'px'; note.style.top = Math.max(30, Math.min(y, d.clientHeight - note.offsetHeight)) + 'px'; cover() }
@@ -194,12 +220,12 @@ note.onkeydown = e => { const d = { ArrowLeft: [-30, 0], ArrowRight: [30, 0], Ar
 // on battery: ten seconds of spinning, counted by a ring round the record, then a rest
 function ten() {
   clearTimeout(tired); resting = false; $('ring').classList.remove('go'); void $('ring').getBoundingClientRect()
-  if (at === 7) { $('ring').classList.add('go'); tired = setTimeout(() => { resting = true; spin() }, 10000) }
+  if (at === 8) { $('ring').classList.add('go'); tired = setTimeout(() => { resting = true; spin() }, 10000) }
   spin()
 }
 $('again').onclick = () => { setPlaying(true); ten() }
 
 $('play').onclick = () => setPlaying(!playing)
-addEventListener('scroll', scrolled, { passive: true }); new ResizeObserver(() => { scrolled(); camera() }).observe(view); document.addEventListener('visibilitychange', () => { spin(); sing() })
-new IntersectionObserver(([e]) => { away = !e.isIntersecting; spin(); sing() }).observe(view)
+addEventListener('scroll', scrolled, { passive: true }); new ResizeObserver(() => { scrolled(); camera() }).observe(view); document.addEventListener('visibilitychange', () => { spin(); sing(); dance() })
+new IntersectionObserver(([e]) => { away = !e.isIntersecting; spin(); sing(); dance() }).observe(view)
 scrolled(); pos = goal; camera(); load('rain').then(() => setTimeout(() => playing || at === 2 || setPlaying(true), 1100))
