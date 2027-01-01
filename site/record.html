@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A record for you</title>
+<meta name="description" content="Someone sent you a record. Open it on your computer and it goes on your turntable.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0505">
+<meta property="og:title" content="Someone sent you a record">
+<meta property="og:description" content="There’s a note on the sleeve.">
+<meta property="og:image" content="https://spindleapp.vercel.app/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="record.css">
+</head>
+<body class="post">
+<header><a class="brand" href="/"><svg viewBox="0 0 18 18" width="28" height="28" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.4" cy="10.2" r="5.9" stroke-width="1.5"/><circle cx="7.4" cy="10.2" r="1.7" fill="currentColor" stroke="none"/><circle cx="15.4" cy="2.9" r="1.5" fill="currentColor" stroke="none"/><path d="M15.4 3V9.6L12.7 12.6" stroke-width="1.6"/></svg>Spindle</a></header>
+<main hidden>
+  <div class="jacket"><span class="vinyl"></span><img id="cover" width="640" height="640" alt="" hidden>
+    <div class="slip" id="slip" hidden></div>
+    <form class="slip" id="write" hidden><textarea aria-label="Your note" placeholder="Write something…" maxlength="80" rows="4" autocomplete="off"></textarea><input aria-label="Your name" placeholder="Your name" maxlength="24" autocomplete="given-name"></form>
+  </div>
+  <div class="say">
+    <h1></h1>
+    <p class="lead" id="song"></p>
+    <div class="when sending"><p>Write something on the note, then send the link to anyone.</p><button class="button" id="copy" type="button">Copy the link</button><p class="small" id="copied" role="status">The note is only in the link. We never see it or keep it.</p></div>
+    <div class="when opening"><a class="button" id="put">Put it on my turntable</a><p class="small desk" id="hint" role="status"></p><p class="small phone">Open this on your computer to put it on your turntable.</p>
+      <p class="small">Or play it in <a id="spotify" rel="noreferrer">Spotify</a> or <a id="apple" rel="noreferrer">Apple Music</a>.<br><span class="new">New to Spindle? <a href="/#get">Get it free</a> for Mac and Windows.</span></p></div>
+    <div class="when empty"><p>This link doesn’t have a record in it. Maybe part of it got lost on the way?</p><a class="button" href="/">See what Spindle is</a></div>
+  </div>
+</main>
+<noscript><p style="padding:8rem 2rem">This page needs JavaScript, because the record is in the link itself.</p></noscript>
+<script type="module" src="record.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+/* The note is the yellow paper that lands on the sleeve in the app. */
+/* A record in the post: one page to write the note, and the same page to open it. */
+.post{min-height:100svh;display:flex;flex-direction:column;background:radial-gradient(56rem 48rem at 27% 52%,var(--rust),#4f2018 45%,var(--oxblood) 78%,transparent),var(--black)}
+.post header{padding:1.6rem max(var(--side),50% - 920px)}
+.post main{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:clamp(2rem,7vw,8rem);width:min(1500px,100% - 2*var(--side));margin:auto;padding:1rem 0 6rem}.post main[hidden]{display:none}
+.jacket{--s:min(40vw,62svh,40rem);position:relative;justify-self:center;width:var(--s);aspect-ratio:1;margin:0 calc(var(--s)*.16) 0 calc(var(--s)*.08)}
+.jacket img{position:relative;width:100%;height:100%;object-fit:cover}.jacket::before{content:"";position:absolute;inset:0;z-index:0;background:var(--oxblood);box-shadow:0 1.9rem 3.7rem color-mix(in srgb,var(--black) 70%,transparent)}
+.vinyl{position:absolute;left:21%;top:2%;width:96%;height:96%;border-radius:50%;z-index:0;background:conic-gradient(from 25deg,#0000 0 6%,color-mix(in srgb,var(--dust) 22%,#0000) 11%,#0000 17% 53%,color-mix(in srgb,var(--dust) 18%,#0000) 60%,#0000 67%),repeating-radial-gradient(closest-side,var(--oxblood) 0 1px,var(--black) 1.5px 4px);box-shadow:0 1.2rem 2.5rem color-mix(in srgb,var(--black) 60%,transparent)}
+.jacket::before{z-index:0}.jacket img,.jacket .slip{z-index:1}
+.slip{--hand:"Bradley Hand","Segoe Print","Ink Free",cursive;position:absolute;left:-7%;bottom:-8%;width:50%;aspect-ratio:1.06;display:flex;flex-direction:column;justify-content:space-between;padding:6.4% 4.2% 2.6%;rotate:-4deg;color:#111a3a;font:700 calc(var(--s)*.06)/1.12 var(--hand);overflow-wrap:anywhere;border-radius:1px 1px 9px 4px/1px 1px 6px 3px;
+  background:linear-gradient(176deg,#0003,#0001 14%,transparent 17% 62%,#fff3 88%,#0002),#f0cd70;box-shadow:0 .9rem 1.3rem color-mix(in srgb,var(--black) 50%,transparent),0 1px 2px #0006}
+.slip[hidden]{display:none}.slip i{align-self:end;font-style:normal}.slip.long{font-size:calc(var(--s)*.05)}
+.slip :is(textarea,input){width:100%;margin:0;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;resize:none;overflow:hidden}.slip textarea{flex:1;min-height:0}.slip input{text-align:right}
+.slip ::placeholder{color:color-mix(in srgb,var(--rust) 82%,transparent);opacity:1}.slip :focus-visible{outline:2px solid var(--rust);outline-offset:4px}
+.say h1{position:static;max-width:9em;font-size:var(--big);line-height:1.02;letter-spacing:-.04em;white-space:normal;overflow-wrap:anywhere}.say .lead{margin:1.4rem 0 2rem;overflow-wrap:anywhere}.say .button{margin:1.6rem 0}.say .small{font-size:1.0625rem;max-width:30rem}.say #hint:not(:empty){margin-bottom:1rem;color:var(--bone)}
+.when,.phone{display:none}[data-mode=send] .sending,[data-mode=open] .opening,[data-mode=empty] .empty{display:block}[data-mode=empty] main{grid-template-columns:1fr}[data-mode=empty] .jacket{display:none}
+.touch #put,.touch .desk{display:none}.touch .phone{display:block;color:var(--bone);margin-bottom:1rem}
+.jacket{animation:arrive .8s var(--out)}.say{animation:arrive .8s .08s var(--out) backwards}@keyframes arrive{from{opacity:0;transform:translateY(1.5rem)}}
+@media (max-width:760px){.post main{grid-template-columns:1fr;gap:4.2rem;align-content:start;padding-top:.5rem}.jacket{--s:min(74vw,44svh);margin:0 12vw 0 0}.say h1{font-size:2.6rem}.say .button{width:100%}}
+@media (prefers-reduced-motion:reduce){.jacket,.say{animation:none}}

@@ -47,6 +47,8 @@ public struct SceneAssets: @unchecked Sendable {
     public func has(_ s: Slot) -> Bool { meta.rects[s.rawValue] != nil && meta.quads[s.rawValue] != nil }
     /// Where the words of a song go, if this scene has a place for them.
     public var lyrics: LyricsPage? { meta.rects["lyrics"] != nil && meta.quads["lyrics"] != nil ? meta.lyrics : nil }
+    /// The sticky note, read only when there is something to put on it.
+    var note: NotePage? { (try? Data(contentsOf: directory.appendingPathComponent("note.json"))).flatMap { try? JSONDecoder().decode(NotePage.self, from: $0) }.flatMap { $0.rect.count == 4 && $0.across > 1 && $0.frames > 0 && $0.points.count >= $0.frames ? $0 : nil } }
     /// In pixels, origin bottom left.
     public func rect(_ name: String) -> CGRect { let r = meta.rects[name]!; return CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) }
     public func image(_ name: String) throws -> CGImage {

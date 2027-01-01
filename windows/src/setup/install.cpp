@@ -7,6 +7,7 @@
 
 namespace spindle {
 static const wchar_t* entry = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Spindle";
+static const wchar_t* links = L"Software\\Classes\\spindle";       // opens spindle://record links, which hold a record someone sent
 static const wchar_t* ours[] = {L"Spindle.exe", L"Scenes", L"Licence.txt", L"Uninstall.exe"};      // everything Spindle puts in its folder
 
 static std::wstring known(REFKNOWNFOLDERID id, DWORD flags = KF_FLAG_CREATE) { PWSTR p = nullptr; std::wstring s; if (SUCCEEDED(SHGetKnownFolderPath(id, flags, nullptr, &p))) s = p; CoTaskMemFree(p); return s; }
@@ -86,6 +87,8 @@ std::string install(const Pack& pack, const uint8_t* self, size_t selfSize, cons
         text(L"URLInfoAbout", L"https://spindleapp.vercel.app"); text(L"UninstallString", L"\"" + dir + L"\\Uninstall.exe\" /remove"); text(L"QuietUninstallString", L"\"" + dir + L"\\Uninstall.exe\" /remove /S");
         number(L"EstimatedSize", DWORD((pack.total + selfSize) >> 10)); number(L"NoModify", 1); number(L"NoRepair", 1); RegCloseKey(k);
     }
+    auto keep = [](const std::wstring& at, const wchar_t* n, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, at.c_str(), n, REG_SZ, v.c_str(), DWORD((v.size() + 1) * 2)); };
+    keep(links, nullptr, L"URL:Spindle record"); keep(links, L"URL Protocol", L""); keep(links + std::wstring(L"\\DefaultIcon"), nullptr, dir + L"\\Spindle.exe"); keep(links + std::wstring(L"\\shell\\open\\command"), nullptr, L"\"" + dir + L"\\Spindle.exe\" \"%1\"");
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr); tell(1); return "";
 }
 
@@ -99,9 +102,9 @@ std::string uninstall(const Progress& tell) {
     erase(dir + L"\\new"); erase(dir + L"\\old"); RemoveDirectoryW(dir.c_str());      // stays if someone keeps their own files there
     if (!ok && isInstalled()) return "Windows would not delete Spindle's files. Try again after a restart.";
     tell(0.8f);
-    DeleteFileW(shortcut().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, entry); RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Spindle");
+    DeleteFileW(shortcut().c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, entry); RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Spindle"); RegDeleteTreeW(HKEY_CURRENT_USER, links);
     RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"Spindle"); RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", L"Spindle");
-    std::wstring data = known(FOLDERID_LocalAppData) + L"\\Spindle"; DeleteFileW((data + L"\\pile.png").c_str()); DeleteFileW((data + L"\\pile.png.new").c_str()); DeleteFileW((data + L"\\Spindle-Update.exe").c_str()); RemoveDirectoryW(data.c_str());
+    std::wstring data = known(FOLDERID_LocalAppData) + L"\\Spindle"; DeleteFileW((data + L"\\pile.png").c_str()); DeleteFileW((data + L"\\pile.png.new").c_str()); DeleteFileW((data + L"\\Spindle-Update.exe").c_str()); DeleteFileW((data + L"\\records.txt").c_str()); DeleteFileW((data + L"\\records.txt.new").c_str()); RemoveDirectoryW(data.c_str());
     tell(1); return "";
 }
 

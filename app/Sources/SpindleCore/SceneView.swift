@@ -10,6 +10,8 @@ import simd
     let mist = CALayer(), lit = CALayer(), words = CALayer()
     /// The end of the display with every dot lit, and the small picture that says which of them show.
     let glow = CALayer(), dots = CALayer()
+    /// The note on the sleeve, and the older ones under it. Empty unless someone sent one.
+    let under = CALayer(), note = CALayer()
     private let assets: SceneAssets
     private var playing = false, armPath = [0], armStart = 0.0
     private(set) var spin = Spin.still
@@ -27,7 +29,7 @@ import simd
         labelPlane.anchorPoint = .zero; labelPlane.bounds = CGRect(x: 0, y: 0, width: 256, height: 256)
         labelPlane.transform = CATransform3DConcat(CATransform3DMakeScale(1 / 256, 1 / 256, 1), CATransform3D(Homography(quad: assets.quad("label"))))
         label.frame = labelPlane.bounds; labelPlane.addSublayer(label)
-        for l in covers.map(\.0) + [glow, mist, lit, arm, labelPlane, fixed] { scene.addSublayer(l) }
+        for l in covers.map(\.0) + [under, note, glow, mist, lit, arm, labelPlane, fixed] { scene.addSublayer(l) }
         if assets.has(.display) {
             let all = Homography(quad: assets.quad("display")), r = assets.rect("display"), mask = CALayer(), n = Double(SongDisplay.columns), x0 = Double(SongDisplay.bars) / n, x1 = Double(SongDisplay.bars + Levels.width) / n
             let corners = [(x0, 0.0), (x1, 0), (x1, 1), (x0, 1)].map { c in let p = all.m * SIMD3(c.0, c.1, 1); return SIMD2(p.x / p.z, p.y / p.z) }
@@ -57,6 +59,27 @@ import simd
     public func show(now n: CGImage? = nil, label l: CGImage? = nil, pile p: CGImage? = nil, display d: CGImage? = nil, animated: Bool) {
         for (layer, image) in [(now, n), (label, l), (pile, p), (display, d)] { if let image { set(layer, image, fade: animated) } }
     }
+
+    /// Puts a note on the sleeve, in place of any other. Nil takes it off. With more than one picture it is seen landing, and macOS plays them by itself.
+    public func note(_ p: NotePictures?, animated: Bool) {
+        guard let p, let last = p.top.last, let page = assets.note else {
+            for l in [under, note] { fade(l, to: 0, over: animated ? 0.6 : 0) { if l.opacity == 0 { l.contents = nil; l.removeAllAnimations() } } }; return
+        }
+        let r = CGRect(x: page.rect[0], y: page.rect[1], width: page.rect[2], height: page.rect[3]), was = note.opacity > 0
+        still { for l in [under, note] { l.frame = r; l.opacity = 1; l.removeAllAnimations() }; under.contents = p.under; note.contents = last }
+        guard animated else { return }
+        if p.top.count > 1 {
+            let a = CAKeyframeAnimation(keyPath: "contents"); a.values = p.top; a.calculationMode = .discrete; a.duration = Double(p.top.count) / page.fps; note.add(a, forKey: "landing")
+        } else if !was { for l in [under, note] { let a = CABasicAnimation(keyPath: "opacity"); a.fromValue = 0; a.duration = 0.6; l.add(a, forKey: "opacity") } }
+    }
+    /// Where the note is, in this view, and its shape there.
+    public var notePlace: (rect: CGRect, shape: CGPath)? {
+        guard let p = assets.note else { return nil }
+        let r = scene.convert(CGRect(x: p.rect[0], y: p.rect[1], width: p.rect[2], height: p.rect[3]), to: layer); var k = CGAffineTransform(scaleX: r.width / p.size.width, y: r.height / p.size.height)
+        return p.outline.copy(using: &k).map { (r, $0) }
+    }
+    /// Draws a note for this room, off the main thread.
+    public func drawNote(_ r: Record, older: Int, landing: Bool) async -> NotePictures? { let a = assets; return await Task.detached(priority: .userInitiated) { NoteArt.draw(r.words, from: r.from, older: older, landing: landing, a) }.value }
 
     public var hasDisplay: Bool { assets.has(.display) }
     public var isReadyForBars: Bool { glow.contents != nil }

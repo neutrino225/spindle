@@ -9,6 +9,7 @@ import SpindleCore
     /// A refused player has become readable.
     var onGranted: (() -> Void)?
     var denied: Set<Player> { access.denied }
+    var now: PlayerState? { playing.current }
     private var access = Access()
     private var playing = NowPlaying(), heard: Set<Player> = [], tokens: [NSObjectProtocol] = []
     private(set) lazy var link = PlayerLink { [weak self] p, ok in

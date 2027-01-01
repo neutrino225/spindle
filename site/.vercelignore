@@ -2,3 +2,4 @@ art
 *.py
 *.sh
 tests
+changelog.mjs

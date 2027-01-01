@@ -25,8 +25,8 @@ final class PlayerLink: Sendable {
     /// One conversation with a player: `get` walks from the outside in, e.g. ["pTrk", "pnam"] is the current track's name.
     struct Session {
         let target: NSAppleEventDescriptor
-        func get(_ path: String..., firstArtwork: Bool = false) throws -> NSAppleEventDescriptor? {
-            var object = NSAppleEventDescriptor.null()
+        func get(_ path: String..., firstArtwork: Bool = false, of start: NSAppleEventDescriptor = .null()) throws -> NSAppleEventDescriptor? {
+            var object = start
             for (i, p) in path.enumerated() {
                 if firstArtwork && i == path.count - 1 { object = specifier("cArt", form: "indx", NSAppleEventDescriptor(int32: 1), in: object) }
                 object = specifier("prop", form: "prop", NSAppleEventDescriptor(typeCode: code(p)), in: object)
@@ -40,12 +40,13 @@ final class PlayerLink: Sendable {
             return reply.paramDescriptor(forKeyword: code("----"))
         }
         /// Play or pause, as each player calls it.
-        func tell(_ suite: String, _ word: String) throws {
+        @discardableResult func tell(_ suite: String, _ word: String, _ things: [String: NSAppleEventDescriptor] = [:]) throws -> NSAppleEventDescriptor? {
             let e = NSAppleEventDescriptor(eventClass: code(suite), eventID: code(word), targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
-            do { _ = try e.sendEvent(options: [.waitForReply, .neverInteract], timeout: 10) } catch { let n = (error as NSError).code; throw n == -1743 ? Failure.denied : .failed(n) }
+            for (k, v) in things { e.setParam(v, forKeyword: code(k)) }
+            do { return try e.sendEvent(options: [.waitForReply, .neverInteract], timeout: 10).paramDescriptor(forKeyword: code("----")) } catch { let n = (error as NSError).code; throw n == -1743 ? Failure.denied : .failed(n) }
         }
         func text(_ path: String...) throws -> String { path.count == 1 ? try get(path[0])?.stringValue ?? "" : try get(path[0], path[1])?.stringValue ?? "" }
-        private func specifier(_ want: String, form: String, _ data: NSAppleEventDescriptor, in container: NSAppleEventDescriptor) -> NSAppleEventDescriptor {
+        func specifier(_ want: String, form: String, _ data: NSAppleEventDescriptor, in container: NSAppleEventDescriptor) -> NSAppleEventDescriptor {
             let r = NSAppleEventDescriptor.record()
             r.setDescriptor(NSAppleEventDescriptor(typeCode: code(want)), forKeyword: code("want")); r.setDescriptor(NSAppleEventDescriptor(enumCode: code(form)), forKeyword: code("form"))
             r.setDescriptor(data, forKeyword: code("seld")); r.setDescriptor(container, forKeyword: code("from"))
@@ -66,7 +67,25 @@ final class PlayerLink: Sendable {
     }
 
     /// Only ever because the user clicked the needle.
-    func play(_ p: Player, _ on: Bool) async throws { try await ask(p) { try $0.tell(p == .spotify ? "spfy" : "hook", on ? "Play" : "Paus") } }
+    func play(_ p: Player, _ on: Bool) async throws { try await ask(p) { _ = try $0.tell(p == .spotify ? "spfy" : "hook", on ? "Play" : "Paus") } }
+
+    /// Puts on a record someone sent. False if this player has to be shown where it is instead.
+    func play(_ r: Record, on p: Player) async throws -> Bool {
+        try await ask(p) { s in
+            if p == .spotify {
+                if r.spotify.isEmpty { return false }
+                try s.tell("spfy", "PCtx", ["----": NSAppleEventDescriptor(string: "spotify:track:" + r.spotify)]); return true
+            }
+            // Apple Music plays only what is in the library when it is asked from outside.
+            let library = s.specifier("cLiP", form: "indx", NSAppleEventDescriptor(int32: 1), in: .null())
+            guard let found = try s.tell("hook", "Srch", ["----": library, "pTrm": NSAppleEventDescriptor(string: r.title)]) else { return false }
+            let all = found.descriptorType == code("list") ? (0..<min(20, found.numberOfItems)).compactMap { found.atIndex($0 + 1) } : [found]
+            for t in all where r.isSame(as: Track(id: "", title: try s.get("pnam", of: t)?.stringValue ?? "", artist: try s.get("pArt", of: t)?.stringValue ?? "", album: "")) { try s.tell("hook", "Play", ["----": t]); return true }
+            return false
+        }
+    }
+    /// Where the cover of this song is, for the website. Only Spotify says.
+    func coverAddress(_ t: Track) async -> String { (try? await ask(.spotify) { p in let u = try p.text("pTrk", "aUrl"); return try p.text("pTrk", "ID  ") == t.id ? u.replacing(/^http:/, with: "https:") : "" }) ?? "" }
 
     /// Where the player is in this song. Nil if it has moved on to another.
     func point(_ s: PlayerState) async -> PlayPoint? {

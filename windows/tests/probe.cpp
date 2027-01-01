@@ -2,6 +2,7 @@
 //   probe menu FOLDER SCENES COVER       the menu, light and dark
 //   probe setup FOLDER SCENES           every step of the installer, light and dark
 //   probe words FOLDER SCENES COVER      lyrics in every room, in other scripts, and in other fonts
+//   probe notes FOLDER SCENES COVER      a note on the sleeve in every room, in other scripts, and the page with records
 //   probe library                       asks the real lrclib.net for a made-up song: nothing should be found
 //   probe github                         asks the real GitHub for the latest release
 //   probe icons                         where the desktop's icons and the taskbars are
@@ -15,6 +16,7 @@
 #include "../src/app/pictures.h"
 #include "../src/app/web.h"
 #include "../src/core/needle.h"
+#include "../src/core/noteart.h"
 #include "../src/core/updates.h"
 #include "../src/core/songdisplay.h"
 #include "../src/core/whole.h"
@@ -56,7 +58,8 @@ int wmain(int n, wchar_t** v) {
         for (bool dark : {false, true}) for (bool empty : {false, true}) for (bool newer : {false, true}) {
             MenuState t = s; if (empty) { t.track.reset(); t.lyrics = t.missing = true; } else if (!newer) t.hot = 4;
             if (newer) t.update = "1.2.0";
-            MenuLayout l(int(s.rooms.size()), newer, true);
+            if (!empty) { t.records = {{*Record::read("t=x"), true}, {*Record::read("t=y"), true}}; t.fresh = 2; }
+            MenuLayout l(int(s.rooms.size()), newer, true, !empty);
             ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + (newer ? "-update" : "") + ".png");
         }
         Image icons(4 * 280, 2 * 280);      // the icon by the clock, eight times as large, on both taskbars, without and with the dot
@@ -79,6 +82,31 @@ int wmain(int n, wchar_t** v) {
         if (!open) return 2;
         SetCursorPos(r.left + x, r.top + y); INPUT i[2]{}; i[0].type = i[1].type = INPUT_MOUSE; i[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN; i[1].mi.dwFlags = MOUSEEVENTF_LEFTUP; bool sent = SendInput(2, i, sizeof(INPUT)) == 2; Sleep(200); SetCursorPos(5, 5);
         return !(sent && caught * 10 >= in * 9 && wrong * 50 <= out);
+    }
+    if (what == L"pile") {       // a real click on the notes, if there are several
+        HWND w = nullptr; EnumWindows([](HWND t, LPARAM p) -> BOOL { HWND c = FindWindowExW(t, nullptr, L"SpindleNote", nullptr); if (c) *reinterpret_cast<HWND*>(p) = c; return !c; }, LPARAM(&w));
+        RECT r{}; if (!w || !GetWindowRect(w, &r)) { printf("no pile\n"); return 3; }
+        POINT at{(r.left + r.right) / 2, (r.top + r.bottom) / 2}; if (WindowFromPoint(at) != w) { printf("covered\n"); return 2; }
+        SetCursorPos(at.x, at.y); INPUT i[2]{}; i[0].type = i[1].type = INPUT_MOUSE; i[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN; i[1].mi.dwFlags = MOUSEEVENTF_LEFTUP; bool sent = SendInput(2, i, sizeof(INPUT)) == 2; Sleep(200); SetCursorPos(5, 5); return !sent;
+    }
+    if (what == L"notes" && n > 4) {
+        std::string out = narrow(v[2]); bool ok = true; auto read = [](const std::string& p) { return readPicture(p); }; auto cover = readPicture(narrow(v[4]), 720); LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f);
+        const std::vector<std::pair<std::string, std::string>> all = {{"This one always makes me think of you.", "Maya"}, {"Play it loud & twice!", "Sam"}, {"یہ گانا تمہارے لیے ہے", "فیضان"}, {"君の歌だよ ❤️🎶", "木"}, {"Für dich, weil du es damals so oft gespielt hast, dass ich es auswendig kann.", "Jürgen"}, {"Помнишь тот вечер?", "Аня"}};
+        for (std::string room : {"rain", "gold", "dusk"}) {
+            auto a = SceneAssets::open(narrow(v[3]) + "/" + room + "/1920x1080"); if (!a) return 3;
+            Box b = a->box("now"); const int m = 40, w = b.w + 2 * m, h = b.h + 2 * m; Image sheet(3 * w, 2 * h); auto base = read(a->file("base.png")); auto sleeve = Compositor(a).patch(Slot::now, cover.get()); if (!base || !sleeve) return 3;
+            for (int k = 0; k < 6; k++) {
+                QueryPerformanceCounter(&t0); auto p = NoteArt::draw(*a, all[size_t(k)].first, all[size_t(k)].second, k % 3, k == 0, read, notePen()); QueryPerformanceCounter(&t1); if (!p) { ok = false; continue; }
+                if (!k) printf("%s: a landing note drawn in %.0f ms\n", room.c_str(), double(t1.QuadPart - t0.QuadPart) * 1000 / double(f.QuadPart));
+                Image i = *base; place(i, *sleeve, b); if (p->under) place(i, *p->under, p->box); place(i, *p->top, p->box);
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int X = b.x - m + x, Y = b.y - m + y; if (X >= 0 && Y >= 0 && X < i.w && Y < i.h) std::copy_n(i.at(X, Y), 4, sheet.at(k % 3 * w + x, k / 3 * h + y)); }
+            }
+            for (size_t k = 3; k < sheet.px.size(); k += 4) sheet.px[k] = 255;
+            ok &= savePicture(sheet, out + "/notes-" + room + ".png");
+        }
+        MenuState s; for (int i = 0; i < 9; i++) s.records.push_back({*Record::read(i % 3 ? "t=Harlem&a=Bill%20Withers&b=Maya" : "t=A%20Song%20With%20Quite%20a%20Long%20Title%20Indeed&a=Somebody"), i < 2}); s.listing = true; s.hot = 2;
+        for (bool dark : {false, true}) ok &= savePicture(paintMenu(MenuLayout::page(MenuLayout::onPage, true), s, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/records-" + (dark ? "dark" : "light") + ".png");
+        return !ok;
     }
     if (what == L"icons") { for (auto& all : {desktopIcons(), taskbars()}) { for (RECT r : all) printf("%ld,%ld %ldx%ld  ", r.left, r.top, r.right - r.left, r.bottom - r.top); printf("| "); } printf("\n"); return 0; }
     if (what == L"words" && n > 4) {

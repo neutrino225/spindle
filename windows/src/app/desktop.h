@@ -2,13 +2,14 @@
 #include "ear.h"
 #include "media.h"
 #include "crackle.h"
+#include "post.h"
 #include "stage.h"
 
 namespace spindle {
 /// The window behind the icons, kept in step with the music and the power rules.
 class Desktop {
 public:
-    Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world);
+    Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world, Post& post);
     ~Desktop();
     const std::vector<Room> rooms;
     std::string room;
@@ -29,6 +30,8 @@ public:
     /// Tells the player to play or to pause, after a click on the needle.
     std::function<void(Player, bool)> onNeedle;
     LyricsFollower lyrics;
+    /// Finds the notes for the song on the sleeve again, after another song came on or a record was sent or thrown away.
+    void takeNotes();
     std::optional<Track> track() const { return covers.track; }
     Picture cover() const { return covers.art; }
     /// Passes on what the main window hears: displays, power, lock, settings.
@@ -44,6 +47,9 @@ private:
     unsigned waiting = 0; bool waitingAnimated = false; int opening = 0, attempts = 0;
     Ear ear; Player player = Player::spotify; bool hasPlayer = false;
     NeedleState needle; NeedleButton button; HWND holder = nullptr; std::string shownRoom; bool wantNeedleSound = false; double opened = 0; UINT_PTR dropTimer = 0, patience = 0;
+    Post& letters; std::vector<Record> notes; bool lands = false; std::optional<Track> noted; int drawn = 0; NeedleButton pile;      // the note on top comes first
+    void turnNotes();
+    void drawNotes(bool animated);
     void touchNeedle();
     void land(bool byHand);
     void tell(bool on);

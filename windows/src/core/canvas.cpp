@@ -49,7 +49,7 @@ Theme Theme::make(bool d, Colour accent) {
             {v, v, v, d ? 0.36f : 0.30f}, {v, v, v, d ? 0.08f : 0.06f}, {v, v, v, d ? 0.06f : 0.04f}, {v, v, v, d ? 0.04f : 0.025f}, {v, v, v, d ? 0.09f : 0.08f}, accent};
 }
 
-MenuLayout::MenuLayout(int n, bool update, bool automatic) {
+MenuLayout::MenuLayout(int n, bool update, bool automatic, bool records) {
     const float side = 12, gap = 6; float y = 4;
     auto line = [&] { lines.push_back(y + 4); y += 9; };
     auto row = [&](Item i, float h = 34) { rows.push_back({i, 0, {4, y, width - 8, h}}); y += h; };
@@ -60,14 +60,24 @@ MenuLayout::MenuLayout(int n, bool update, bool automatic) {
         for (int i = 0; i < n; i++) rows.push_back({Item::room, i, {side + (i % 3) * (w + gap), y + 2 + (i / 3) * (h + gap), w, h}});
         y += 2 + ((n + 2) / 3) * (h + gap);
     }
+    line(); row(Item::send); if (records) row(Item::records);
     line(); row(Item::battery); row(Item::lyrics, 50); row(Item::needle); row(Item::bars); row(Item::login); row(Item::checking); if (automatic) row(Item::automatic);
     line(); row(Item::visible); row(Item::quit); height = y + 4;
+}
+MenuLayout MenuLayout::page(int n, bool more) {
+    MenuLayout l(0); l.rows.clear(); l.lines.clear(); float y = 4; auto line = [&] { l.lines.push_back(y + 4); y += 9; };
+    l.rows.push_back({Item::back, 0, {4, y, width - 8, 34}}); y += 34; line();
+    for (int i = 0; i < n; i++) { l.rows.push_back({Item::record, i, {4, y, width - 48, 50}}); l.rows.push_back({Item::discard, i, {width - 42, y, 38, 50}}); y += 50; }
+    if (more) { line(); l.rows.push_back({Item::older, 0, {4, y, width - 8, 34}}); y += 34; }
+    l.height = y + 4; return l;
 }
 int MenuLayout::move(int from, Key k) const {
     std::vector<int> stops; for (int i = 0; i < int(rows.size()); i++) if (rows[i].item != Item::song) stops.push_back(i);
     if (from < 0 || rows[from].item == Item::song) return k == Key::up ? stops.back() : stops.front();
     int at = int(std::find(stops.begin(), stops.end(), from) - stops.begin()), n = int(stops.size()), rooms = 0, first = rows[stops[0]].item == Item::update;      // where the rooms begin
     for (int s : stops) rooms += rows[s].item == Item::room;
+    if (k == Key::right && rows[from].item == Item::record) return from + 1;       // from a record to what throws it away, and back
+    if (k == Key::left && rows[from].item == Item::discard) return from - 1;
     if (k == Key::left || k == Key::right) return rows[from].item != Item::room ? from : stops[first + (at - first + (k == Key::left ? rooms - 1 : 1)) % rooms];
     if (rows[from].item != Item::room) { int to = at + (k == Key::down ? 1 : n - 1); return to < n ? stops[to] : to == n ? stops[0] : stops[to % n]; }
     int to = at - first + (k == Key::down ? 3 : -3);
@@ -82,6 +92,11 @@ std::string MenuState::label(const MenuRow& r) const {
     case Item::update: return (updating ? "Updating to Spindle " : "Update to Spindle ") + update + (updating || !installs ? "…" : "");
     case Item::song: return artist().empty() ? title() : title() + ", " + artist();
     case Item::room: return rooms[r.index].title();
+    case Item::send: return "Send This Record…";
+    case Item::records: case Item::back: return "Records for You";
+    case Item::record: return kept(r).record.title + (about(kept(r).record).empty() ? "" : ", " + about(kept(r).record));
+    case Item::discard: return "Throw Away " + kept(r).record.title;
+    case Item::older: return first + MenuLayout::onPage < int(records.size()) ? "Older Records" : "Newest Records";
     case Item::battery: return "Keep Spinning on Battery";
     case Item::lyrics: return "Show Lyrics";
     case Item::needle: return "Needle Drop Sound";
@@ -94,6 +109,7 @@ std::string MenuState::label(const MenuRow& r) const {
     }
 }
 
+std::string MenuState::about(const Record& r) const { return r.artist + (r.artist.empty() || r.from.empty() ? "" : ", ") + (r.from.empty() ? "" : "from " + r.from); }
 std::string MenuState::lyricsNote() const { return missing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net"; }
 bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::needle ? needle : r.item == Item::bars ? bars : r.item == Item::login ? login : r.item == Item::automatic ? automatic : r.item == Item::checking && checking; }
 
@@ -116,14 +132,23 @@ Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k,
             if (on || hot) c.ring(box.inset(-2 * k), 8 * k, 2 * k, on ? t.accent : t.faint);
             if (hot && s.keys) c.ring(box.inset(1 * k), 5 * k, 2 * k, t.text);
             text(im, name, px({b.x, b.y + b.h - 20, b.w, 18}), on ? Style::smallStrong : Style::small, on || hot ? t.text : t.soft, true, false);
-        } else {
+        } else if (r.item == Item::record || r.item == Item::discard) {
             if (hot || down) c.round(px(b), 4 * k, down ? t.press : t.hover);
+            if (hot && s.keys) c.ring(px(b).inset(1 * k), 3 * k, 2 * k, t.text);
+            if (r.item == Item::discard) { float x = (b.x + b.w / 2) * k, y = (b.y + b.h / 2) * k, d = 4.2f * k; Colour q = hot ? t.text : t.faint; c.line(x - d, y - d, x + d, y + d, 1.4f * k, q); c.line(x - d, y + d, x + d, y - d, 1.4f * k, q); continue; }
+            auto& one = s.kept(r); std::string about = s.about(one.record); if (one.isNew) c.disc((b.x + 17) * k, (b.y + 25) * k, 3.5f * k, t.accent);
+            text(im, one.record.title, px({b.x + 34, b.y + (about.empty() ? 15 : 6), b.w - 40, 20}), one.isNew ? Style::strong : Style::body, t.text, false, false);
+            if (!about.empty()) text(im, about, px({b.x + 34, b.y + 26, b.w - 40, 18}), Style::small, t.soft, false, false);
+        } else {
+            bool off = s.isOff(r); if ((hot || down) && !off) c.round(px(b), 4 * k, down ? t.press : t.hover);
             if (hot && s.keys) c.ring(px(b).inset(1 * k), 3 * k, 2 * k, t.text);
             if (r.item == Item::update) c.disc((b.x + 17) * k, (b.y + 17) * k, 3.5f * k, t.accent);      // the same dot as on the icon by the clock
             if (s.isChecked(r)) {
                 float x = (b.x + 12) * k, y = (b.y + 17) * k; c.line(x, y, x + 3.6f * k, y + 3.8f * k, 1.4f * k, t.text); c.line(x + 3.6f * k, y + 3.8f * k, x + 10.6f * k, y - 4.2f * k, 1.4f * k, t.text);
             }
-            bool two = r.item == Item::lyrics; text(im, name, px({b.x + 34, b.y + (two ? 6 : 0), b.w - 74, two ? 20 : b.h}), Style::body, t.text, false, false);
+            bool two = r.item == Item::lyrics; text(im, name, px({b.x + 34, b.y + (two ? 6 : 0), b.w - 74, two ? 20 : b.h}), r.item == Item::back ? Style::strong : Style::body, off ? t.faint : t.text, false, false);
+            if (r.item == Item::back) { float x = (b.x + 15) * k, y = (b.y + 17) * k, d = 4 * k; c.line(x + d, y - d, x, y, 1.4f * k, t.text); c.line(x, y, x + d, y + d, 1.4f * k, t.text); }
+            if (r.item == Item::records) { float x = (b.x + b.w - 18) * k, y = (b.y + 17) * k, d = 3.6f * k; c.line(x, y - d, x + d, y, 1.4f * k, t.soft); c.line(x + d, y, x, y + d, 1.4f * k, t.soft); if (s.fresh) { c.disc((b.x + 17) * k, (b.y + 17) * k, 3.5f * k, t.accent); text(im, std::to_string(s.fresh) + " new", px({b.x + b.w - 90, b.y, 60, b.h}), Style::small, t.soft, false, true); } }
             if (two) text(im, s.lyricsNote(), px({b.x + 34, b.y + 26, b.w - 42, 18}), Style::small, t.soft, false, false);
             if (r.item == Item::visible || r.item == Item::quit) text(im, r.item == Item::quit ? "Q" : "H", px({b.x + b.w - 40, b.y, 28, b.h}), Style::small, t.soft, false, true);
         }

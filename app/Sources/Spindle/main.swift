@@ -5,24 +5,36 @@ import SpindleCore
 @MainActor final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!, desktop: Desktop!
     private let watcher = PlayerWatcher()
+    private var post: Post!, arrived: [Record] = [], lastPlayer: Player?
     private var isPlaying = false, updating = false, tried: String?
     private let updates = Updates(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "", isOn: UserDefaults.standard.object(forKey: "checkForUpdates") as? Bool ?? true)
 
     func applicationDidFinishLaunching(_: Notification) {
         let support = URL.applicationSupportDirectory.appendingPathComponent("Spindle")
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        desktop = Desktop(scenes: Bundle.main.resourceURL!.appendingPathComponent("Scenes"), support: support, source: PlayerArtwork(link: watcher.link), lyrics: follower())
+        post = Post(support: support, link: watcher.link)
+        desktop = Desktop(scenes: Bundle.main.resourceURL!.appendingPathComponent("Scenes"), support: support, source: PlayerArtwork(link: watcher.link), lyrics: follower(), post: post)
+        post.onChange = { [weak self] in guard let self else { return }; drawIcon(); desktop.takeNotes() }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = Self.symbol(dot: false)
-        updates.onChange = { [weak self] in guard let self else { return }; item.button?.image = Self.symbol(dot: updates.available != nil); updateQuietly() }
+        drawIcon(); updates.onChange = { [weak self] in self?.drawIcon(); self?.updateQuietly() }
         let m = NSMenu(); m.delegate = self; item.menu = m
         desktop.show()
-        watcher.onChange = { [weak self] in guard let self else { return }; isPlaying = $0?.isPlaying ?? false; desktop.music($0); updateQuietly() }
+        watcher.onChange = { [weak self] in guard let self else { return }; isPlaying = $0?.isPlaying ?? false; lastPlayer = $0?.player; desktop.music($0); updateQuietly() }
         watcher.onWord = { [weak self] in self?.desktop.lyrics.follow($0, at: $1) }
         watcher.onGranted = { [weak self] in self?.desktop.retryCover() }
         let link = watcher.link; desktop.onNeedle = { p, on in (try? await link.play(p, on)) != nil }
         watcher.start()
+        let first = arrived; arrived = []; if !first.isEmpty { Task { try? await Task.sleep(for: .seconds(2)); first.forEach(receive) } }       // opened by a link: find out first if music is playing
     }
+    // MARK: records people send
+
+    func application(_: NSApplication, open urls: [URL]) { for r in urls.compactMap(Record.init(link:)) { if desktop == nil { arrived.append(r) } else { receive(r) } } }
+    /// It goes straight on if nothing is playing. Otherwise it waits in the menu, because nobody likes their music cut off.
+    private func receive(_ r: Record) {
+        post.add(r)
+        if isPlaying, let t = desktop.song.track, r.isSame(as: t) { desktop.music(watcher.now) } else if !isPlaying { post.play(r, preferring: lastPlayer) }
+    }
+    private func drawIcon() { item.button?.image = Self.symbol(update: updates.available != nil, record: post.shelf.hasNew) }
     // MARK: updating
 
     private var installsItself: Bool { get { UserDefaults.standard.bool(forKey: "installUpdates") } set { UserDefaults.standard.set(newValue, forKey: "installUpdates") } }
@@ -44,8 +56,9 @@ import SpindleCore
         }
     }
     private func follower() -> LyricsFollower { let link = watcher.link; return LyricsFollower(source: LyricsLibrary()) { await link.point($0) } }
-    /// The logo in one colour: a record and its arm, and a dot in the corner when there is a newer version.
-    private static func symbol(dot new: Bool) -> NSImage {
+    /// The logo in one colour: a record and its arm, and a dot in the corner when there is a newer version or a record for you.
+    private static func symbol(update: Bool, record: Bool) -> NSImage {
+        let new = update || record
         let i = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             func dot(_ x: Double, _ y: Double, _ r: Double) -> NSBezierPath { NSBezierPath(ovalIn: NSRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)) }
             NSColor.black.set(); let record = dot(7.4, 10.2, 5.9), arm = NSBezierPath()
@@ -55,7 +68,7 @@ import SpindleCore
             if new { NSGraphicsContext.current?.compositingOperation = .clear; dot(14.6, 14.6, 4.4).fill(); NSGraphicsContext.current?.compositingOperation = .sourceOver; dot(14.6, 14.6, 3).fill() }
             return true
         }
-        i.isTemplate = true; i.accessibilityDescription = new ? "Spindle, update available" : "Spindle"; return i
+        i.isTemplate = true; i.accessibilityDescription = record ? "Spindle, a record for you" : update ? "Spindle, update available" : "Spindle"; return i
     }
     func menuNeedsUpdate(_ m: NSMenu) {
         watcher.recheck(); m.removeAllItems()
@@ -73,6 +86,17 @@ import SpindleCore
             for n in desktop.scenes.indices.prefix(9) {     // the number keys choose a room too
                 let i = m.addItem(withTitle: desktop.scenes[n].title, action: #selector(scene), keyEquivalent: "\(n + 1)"); i.keyEquivalentModifierMask = []
                 i.target = self; i.tag = n; i.isHidden = true; i.allowsKeyEquivalentWhenHidden = true
+            }
+        }
+        m.addItem(.separator())
+        add("Send This Record…", #selector(send)); m.items.last!.toolTip = "Opens a page where you can write a note and copy a link. The note is only in the link."
+        if song.track == nil { m.items.last!.action = nil }
+        if !post.shelf.all.isEmpty {
+            let i = m.addItem(withTitle: "Records for You", action: nil, keyEquivalent: ""), all = NSMenu(), n = post.shelf.all.filter(\.isNew).count; i.submenu = all; if n > 0 { i.badge = .init(count: n) }
+            for k in post.shelf.all {
+                let r = k.record, one = all.addItem(withTitle: r.title, action: nil, keyEquivalent: ""), two = NSMenu(); one.submenu = two; if k.isNew { one.badge = .init(string: "New") }
+                if #available(macOS 14.4, *) { one.subtitle = [r.artist, r.from.isEmpty ? "" : "from \(r.from)"].filter { !$0.isEmpty }.joined(separator: ", ") }
+                for (t, a) in [("Play", #selector(playRecord)), ("Throw Away", #selector(throwAway))] { let x = two.addItem(withTitle: t, action: a, keyEquivalent: ""); x.target = self; x.representedObject = r.fragment }
             }
         }
         m.addItem(.separator())
@@ -96,6 +120,9 @@ import SpindleCore
     }
     @objc private func toggle() { desktop.isShown ? desktop.hide() : desktop.show() }
     @objc private func scene(_ i: NSMenuItem) { desktop.choose(desktop.scenes[i.tag]) }
+    @objc private func send() { if let t = desktop.song.track { post.send(t) } }
+    @objc private func playRecord(_ i: NSMenuItem) { if let r = (i.representedObject as? String).flatMap({ Record($0) }) { post.play(r, preferring: lastPlayer) } }
+    @objc private func throwAway(_ i: NSMenuItem) { if let r = (i.representedObject as? String).flatMap({ Record($0) }) { post.remove(r) } }
     @objc private func spinning() { desktop.spinOnBattery.toggle() }
     @objc private func lyrics() { desktop.showLyrics.toggle() }
     @objc private func bars() { desktop.showBars.toggle() }

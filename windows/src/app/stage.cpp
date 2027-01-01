@@ -41,7 +41,7 @@ std::shared_ptr<RoomPictures> RoomPictures::read(const std::string& room, int w,
     return p->base && p->arm && p->fixed && p->base->w == a.width && p->base->h == a.height ? p : nullptr;
 }
 
-Stage::~Stage() { cancel(wordsTimer); cancel(mistTimer); cancel(fadeTimer); cancel(armTimer); }
+Stage::~Stage() { cancel(wordsTimer); cancel(mistTimer); cancel(fadeTimer); cancel(armTimer); cancel(noteTimer); }
 
 Stage::Visual Stage::add(IDCompositionVisual* to, IDCompositionVisual* above, float x, float y) {
     Visual v; if (FAILED(g->dcomp->CreateVisual(v.put()))) return v;
@@ -56,6 +56,8 @@ bool Stage::build(const RoomPictures& p, int w, int h) {
         Box b = a.box(name(which)); slot->box = add(top.get(), last, float(b.x), float(b.y)); if (!slot->box) return false; last = slot->box.get();
     }
     if (a.has(spindle::Slot::display)) { glow = add(top.get(), last, 0, 0); if (!glow) return false; last = glow.get(); }
+    for (auto* v : {&under, &paper}) { *v = add(top.get(), last, 0, 0); if (!*v) return false; last = v->get(); }       // the sticky note, and older ones beneath it
+    sheet = add(paper.get(), nullptr, 0, 0); if (!sheet) return false;
     if (a.lyrics) {       // under the arm, over everything else
         Box b = a.box("lyrics"); mist = add(top.get(), last, float(b.x), float(b.y)); words.box = add(top.get(), mist.get(), float(b.x), float(b.y)); if (!mist || !words.box) return false; last = words.box.get();
     }
@@ -120,6 +122,41 @@ void Stage::bars(const std::vector<bool>& on) {
     g->dcomp->Commit();
 }
 void Stage::noBars() { if (!art) return; glow->SetContent(nullptr); glows = false; dots.reset(); art.reset(); g->dcomp->Commit(); }
+
+void Stage::stick(const std::shared_ptr<const NotePictures>& p, bool animated) {
+    cancel(noteTimer); double t = seconds(); bool had = !noteEdge.empty(); auto me = weak_from_this();
+    auto bare = [](Stage& s) { s.under->SetContent(nullptr); s.sheet->SetContent(nullptr); s.under->SetEffect(nullptr); s.paper->SetEffect(nullptr); };
+    if (!p) {
+        noteEdge.clear(); if (!had) return;
+        if (!animated) bare(*this); else { for (auto* v : {&under, &paper}) fade(v->get(), 1, 0, 0.35, t); noteTimer = later(450, [me, bare] { if (auto s = me.lock()) { s->noteTimer = 0; bare(*s); s->g->dcomp->Commit(); s->g->rest(); } }); }
+        g->dcomp->Commit(); return;
+    }
+    auto settled = g->surface(*p->top, false), below = p->under ? g->surface(*p->under, false) : Com<IDCompositionSurface>(), way = p->landing && animated ? g->surface(*p->landing, false) : Com<IDCompositionSurface>(); if (!settled) return;
+    noteBox = p->box; noteEdge = p->edge; float x = float(p->box.x), y = float(p->box.y); const int w = p->box.w, h = p->box.h;
+    for (auto* v : {&under, &paper}) { (*v)->SetEffect(nullptr); (*v)->SetOffsetX(x); (*v)->SetOffsetY(y); (*v)->SetClip(D2D_RECT_F{0, 0, float(w), float(h)}); }
+    under->SetContent(below.get()); sheet->SetContent(settled.get()); sheet->SetOffsetX(0.f); sheet->SetOffsetY(0.f); double over = 0.45;
+    if (way) {       // all its positions are one picture, pulled past a window of one note's size
+        Com<IDCompositionAnimation> ax, ay; over = p->frames / p->fps;
+        if (OK(g->dcomp->CreateAnimation(ax.put())) && OK(g->dcomp->CreateAnimation(ay.put()))) {
+            ax->SetAbsoluteBeginTime(ticks(t)); ay->SetAbsoluteBeginTime(ticks(t)); auto at = [&](int k) { return std::pair{-float(k % p->across * w), -float(k / p->across * h)}; };
+            for (int k = 0; k < p->frames; k++) { ax->AddCubic(k / p->fps, at(k).first, 0, 0, 0); ay->AddCubic(k / p->fps, at(k).second, 0, 0, 0); }
+            ax->End(over, at(p->frames - 1).first); ay->End(over, at(p->frames - 1).second); sheet->SetContent(way.get()); sheet->SetOffsetX(ax.get()); sheet->SetOffsetY(ay.get());
+        }
+        note("a note lands");
+    } else if (animated && !had) for (auto* v : {&under, &paper}) fade(v->get(), 0, 1, over, t);
+    noteTimer = later(int(over * 1000) + 300, [me, settled] {        // only the settled note is kept
+        auto s = me.lock(); if (!s) return;
+        s->noteTimer = 0; s->sheet->SetContent(settled.get()); s->sheet->SetOffsetX(0.f); s->sheet->SetOffsetY(0.f); s->paper->SetEffect(nullptr); s->under->SetEffect(nullptr); s->g->dcomp->Commit(); s->g->rest();
+    });
+    g->dcomp->Commit();
+}
+std::vector<POINT> Stage::notePlace(Rect& r) const {
+    std::vector<POINT> o; if (noteEdge.empty()) return o;
+    double k = std::max(double(width) / assets->width, double(height) / assets->height), ox = (width - assets->width * k) / 2, oy = (height - assets->height * k) / 2;
+    r = {int(std::floor(noteBox.x * k + ox)), int(std::floor(noteBox.y * k + oy)), int(std::ceil((noteBox.x + noteBox.w) * k + ox)), int(std::ceil((noteBox.y + noteBox.h) * k + oy))};
+    for (auto& p : noteEdge) o.push_back({LONG(std::lround((noteBox.x + p.x) * k + ox - r.x0)), LONG(std::lround((noteBox.y + p.y) * k + oy - r.y0))});
+    return o;
+}
 
 bool Stage::fade(IDCompositionVisual* v, double from, double to, double over, double t) {
     Com<IDCompositionAnimation> a; Com<IDCompositionEffectGroup> e; if (FAILED(g->dcomp->CreateEffectGroup(e.put()))) return false;

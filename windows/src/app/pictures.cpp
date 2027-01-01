@@ -1,4 +1,5 @@
 #include "pictures.h"
+#include "../core/noteart.h"
 #include "../core/songdisplay.h"
 #include <algorithm>
 #include <objbase.h>
@@ -116,6 +117,44 @@ Pen lyricsPen(const LyricsPage& p, const std::string& words, const wchar_t* face
                     SetGraphicsMode(dc, GM_ADVANCED); SetWorldTransform(dc, &x); ExtTextOutW(dc, 0, 0, 0, nullptr, w.c_str(), UINT(w.size()), nullptr); SelectObject(dc, old);
                 });
                 for (size_t k = 0; k < m.px.size(); k++) m.px[k] = std::max(m.px[k], i.px[k * 4 + 1]);
+            }};
+}
+Pen notePen() {
+    struct Face { const wchar_t* name; int weight; double size; HFONT f = nullptr; };
+    struct Tools {
+        HDC dc = CreateCompatibleDC(nullptr); HGDIOBJ first = nullptr; std::vector<Face> faces;
+        ~Tools() { if (first) SelectObject(dc, first); for (auto& f : faces) DeleteObject(f.f); DeleteDC(dc); }
+        bool has(const std::wstring& w) const {
+            for (wchar_t c : w) if (c >= 0xD800 && c < 0xE000) return false;       // emoji and rare signs come in two halves
+            std::vector<WORD> g(w.size()); if (GetGlyphIndicesW(dc, w.c_str(), int(w.size()), g.data(), GGI_MARK_NONEXISTING_GLYPHS) == GDI_ERROR) return false;
+            for (size_t i = 0; i < w.size(); i++) if (g[i] == 0xFFFF && !(w[i] >= 0x200B && w[i] <= 0x200F) && !(w[i] >= 0xFE00 && w[i] <= 0xFE0F)) return false;
+            return true;
+        }
+        HFONT use(const std::wstring& w) {
+            bool picture = w.find(wchar_t(0xFE0F)) != std::wstring::npos; for (wchar_t c : w) picture |= c >= 0xD83C && c <= 0xD83E;
+            HFONT best = nullptr; if (picture) for (auto& f : faces) if (!lstrcmpW(f.name, L"Segoe UI Emoji")) best = f.f;
+            if (!best) for (auto& f : faces) { HGDIOBJ was = SelectObject(dc, f.f); if (!first) first = was; if (has(w)) { best = f.f; break; } }
+            if (!best) best = faces[0].f;
+            HGDIOBJ was = SelectObject(dc, best); if (!first) first = was;
+            return best;
+        }
+    };
+    auto t = std::make_shared<Tools>();
+    for (Face f : {Face{L"Segoe Print", FW_BOLD, 0.84}, {L"Ink Free", FW_BOLD, 1}, {L"Segoe UI", FW_NORMAL, 0.9}, {L"Segoe UI Emoji", FW_NORMAL, 0.9}, {L"Yu Gothic UI", FW_NORMAL, 0.9}, {L"Malgun Gothic", FW_NORMAL, 0.9}, {L"Microsoft YaHei UI", FW_NORMAL, 0.9}, {L"Microsoft JhengHei UI", FW_NORMAL, 0.9}, {L"Nirmala UI", FW_NORMAL, 0.9}, {L"Leelawadee UI", FW_NORMAL, 0.9}, {L"Ebrima", FW_NORMAL, 0.9}})
+        if (hasFont(f.name) || (t->faces.empty() && !lstrcmpW(f.name, L"Segoe UI"))) { f.f = CreateFontW(-int(NoteArt::em * f.size + 0.5), 0, 0, 0, f.weight, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, ANTIALIASED_QUALITY, 0, f.name); t->faces.push_back(f); }
+    SetGraphicsMode(t->dc, GM_ADVANCED);
+    auto align = [](const std::wstring& w) -> UINT { for (wchar_t c : w) if (c >= 0x590 && c < 0x900) return TA_BASELINE | TA_RTLREADING; return TA_BASELINE; };
+    return {[t](const std::string& s) { std::wstring w = wide(s); t->use(w); SIZE z{}; GetTextExtentPoint32W(t->dc, w.c_str(), int(w.size()), &z); return double(z.cx); },
+            [t, align](Mask& m, const std::string& s, const std::array<double, 6>& a) {
+                std::wstring w = wide(s); HFONT f = t->use(w); SIZE z{}; GetTextExtentPoint32W(t->dc, w.c_str(), int(w.size()), &z);
+                double k = NoteArt::em, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (auto [u, v] : {std::pair{-k / 2, -k * 1.5}, {z.cx + k / 2, -k * 1.5}, {z.cx + k / 2, k}, {-k / 2, k}}) { double x = a[0] * u + a[2] * v + a[4], y = a[1] * u + a[3] * v + a[5]; x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
+                int l = std::max(0, int(x0)), top = std::max(0, int(y0)), r = std::min(m.w, int(x1) + 1), b = std::min(m.h, int(y1) + 1); if (r <= l || b <= top) return;       // only as much as one letter needs
+                Image i(r - l, b - top);
+                withDC(i, 0, 0, i.w, i.h, [&](HDC dc) {
+                    XFORM x{float(a[0]), float(a[1]), float(a[2]), float(a[3]), float(a[4] - l), float(a[5] - top)}; HGDIOBJ old = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); SetTextAlign(dc, align(w));
+                    SetGraphicsMode(dc, GM_ADVANCED); SetWorldTransform(dc, &x); ExtTextOutW(dc, 0, 0, 0, nullptr, w.c_str(), UINT(w.size()), nullptr); SelectObject(dc, old);
+                });
+                for (int y = 0; y < i.h; y++) for (int x = 0; x < i.w; x++) { uint8_t& to = m.px[size_t(y + top) * m.w + x + l]; to = std::max(to, i.at(x, y)[1]); }
             }};
 }
 void blit(HDC dc, const Image& i, int x, int y, int w, int h) {

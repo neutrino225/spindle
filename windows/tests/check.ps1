@@ -86,6 +86,21 @@ try {
     $n = Lines; Tell 'resume'; Expect 'the needle is heard when the player starts by itself' { Logged 'needle: landing' $n } 5; Start-Sleep 2; Measure-App 'playing, needle on'; Expect 'the player was never ignored' { -not (Logged 'did not listen') } 0
     Start-Process notepad -WindowStyle Maximized; Start-Sleep 3; $n = Lines; Click-Needle 'dusk' 'down' 2; Start-Sleep 1; Expect 'and nothing happens' { -not (Logged 'needle:' $n) } 0; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Tell 'pause'; Start-Sleep 2; Pick 0x31
 
+    '--- records people send'
+    $r = Get-ItemProperty 'HKCU:\Software\Classes\spindle\shell\open\command' -ErrorAction SilentlyContinue; Expect 'links to records open Spindle' { $r.'(default)' -eq "`"$home_\Spindle.exe`" `"%1`"" } 0; $shelf = "$env:LOCALAPPDATA\Spindle\records.txt"
+    Pick 0x33; Tell "play Harlem|Bill Withers|$Art\0.jpg"; Start-Sleep 3; Measure-App 'no notes'; $n = Lines; Start-Process 'spindle://record?t=Harlem%20(Remastered)&a=Bill%20Withers&n=This%20one%20always%20makes%20me%20think%20of%20you.&b=Maya'
+    Expect 'a record arrives' { Logged 'a record came' $n }; Expect 'its note lands' { Logged 'a note lands' $n } 8; Expect 'the song goes on' { -not (Logged 'opened a record' $n) } 0; Start-Sleep 3; Shot 'note-1'; Measure-App 'a note on the sleeve'
+    & $probe pile | Out-Null; $c = $LASTEXITCODE; Expect 'one note takes no clicks' { $c -eq 3 } 0
+    $n = Lines; Start-Process 'spindle://record?t=Harlem&a=Bill%20Withers&n=Play%20it%20loud%21&b=Sam'; Expect 'a second note goes on top' { Logged 'a note is on the sleeve, 1 under it' $n } 8; Start-Sleep 3; Shot 'note-2'
+    $n = Lines; & $probe pile | Out-Null; $c = $LASTEXITCODE; Expect 'a click shows the next one' { $c -eq 0 -and (Logged 'the next note' $n) } 3; Start-Sleep 2; Shot 'note-3'
+    $n = Lines; Start-Process 'spindle://record?t=Another%20Song&a=Somebody&n=For%20later&b=Maya'; Expect 'a different song waits' { Logged 'records: 3 kept, 1 new' $n } 8; Start-Sleep 1; Expect 'and cuts nothing off' { -not (Logged 'opened a record' $n) } 0
+    Send Spindle 0x8002 0 0x400; Start-Sleep 1; Shot 'records-1-menu'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1; Menu-Up 10; Shot 'records-2-page'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
+    Set-ItemProperty 'HKCU:\Software\Spindle' RecordPage 'http://localhost:8932/r'; $before = @(Get-Process | ForEach-Object Id); $n = Lines; Menu-Up 11; Expect 'the page to send a record opens' { Logged 'opened the page to send a record: 1' $n } 5; Start-Sleep 3
+    Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue; Remove-ItemProperty 'HKCU:\Software\Spindle' RecordPage
+    $n = Lines; Tell "play Another Song|Somebody|$Art\1.jpg"; Expect 'its note lands once the song comes on' { Logged 'a note lands' $n } 10; $n = Lines; Tell "play Something Else|Nobody|$Art\2.jpg"; Start-Sleep 3; Shot 'note-4-gone'
+    Expect 'all three are kept' { @(Get-Content $shelf).Count -eq 3 -and -not (Select-String -Path $shelf -Pattern '^\*') } 2
+    $n = Lines; Start-Process 'spindle://record?a=Nobody'; Start-Process 'spindle://else?t=x'; Start-Sleep 2; Expect 'a link without a record does nothing' { -not (Logged 'a record came' $n) } 0; Tell 'pause'; Start-Sleep 2; Pick 0x31
+
     '--- a newer version'
     Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -match 'Spindle\.exe$' } | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }      # beside the clock, not behind the arrow
     Set-Content $latest '99.0.0'; $n = Lines; $k = Looks; Menu-Up 4 '11-menu-checking'; Start-Sleep 14; Expect 'switched off, it does not look' { (Looks) -eq $k -and (Get-ItemProperty 'HKCU:\Software\Spindle').CheckForUpdates -eq '0' } 0
@@ -106,7 +121,7 @@ try {
     $n = Lines; $was = (Get-Process Spindle).Id; Set-Content "$home_\keep.txt" 'not ours'; $u = Start-Process $Setup '/S' -PassThru; $null = $u.Handle; $null = $u.WaitForExit(60000); Expect 'an update asks the open app to quit and succeeds' { $u.HasExited -and $u.ExitCode -eq 0 -and -not (Get-Process -Id $was -ErrorAction SilentlyContinue) }
     Expect 'the updated app opens again by itself' { Logged 'shown at' $n } 40
     $c = (Get-ItemProperty $entry).UninstallString; $exe, $rest = $c -split '" ', 2; Start-Process $exe.Trim('"') $rest; Start-Sleep 3; Shot 'setup-5-remove'; Send button 0xF5
-    Expect 'the app closes' { -not (Running) }; Expect 'nothing of ours is left' { -not (Test-Path "$home_\Spindle.exe") -and -not (Test-Path "$home_\Scenes") -and -not (Test-Path "$home_\Uninstall.exe") -and -not (Test-Path $entry) -and -not (Test-Path $link) -and -not (Test-Path 'HKCU:\Software\Spindle') -and -not (Test-Path "$env:LOCALAPPDATA\Spindle") }
+    Expect 'the app closes' { -not (Running) }; Expect 'nothing of ours is left' { -not (Test-Path "$home_\Spindle.exe") -and -not (Test-Path "$home_\Scenes") -and -not (Test-Path "$home_\Uninstall.exe") -and -not (Test-Path $entry) -and -not (Test-Path $link) -and -not (Test-Path 'HKCU:\Software\Spindle') -and -not (Test-Path 'HKCU:\Software\Classes\spindle') -and -not (Test-Path "$env:LOCALAPPDATA\Spindle") }
     Expect "someone else's file is kept" { Test-Path "$home_\keep.txt" } 1; Start-Sleep 1; Shot 'setup-6-removed'; Send button 0xF5
 } finally {
     Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Where-Object Message -match 'Spindle' | ForEach-Object { $script:failed++; "FAILED  crash: $($_.Message)" }

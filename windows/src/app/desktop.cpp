@@ -65,14 +65,15 @@ static HMONITOR chooseMonitor(RECT& area) {
 
 // MARK: life
 
-Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world)
-    : rooms(Room::available(scenes)), lyrics(std::move(world)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png") {
+Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world, Post& post)
+    : rooms(Room::available(scenes)), lyrics(std::move(world)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png"), letters(post) {
     self = this; const Room* r = Room::pick(narrow(setting(L"Room").c_str()), rooms); if (r) room = r->id;
-    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; wantBars = setting(L"ShowVisualizer") == L"1"; wantNeedleSound = setting(L"NeedleSound") == L"1"; opened = seconds(); button.onClick = [this] { touchNeedle(); }; ear.onDots = [this](const std::vector<bool>& on) { if (stage) stage->bars(on); }; lyrics.onChange = [this] { drawLine(true); };
+    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; wantBars = setting(L"ShowVisualizer") == L"1"; wantNeedleSound = setting(L"NeedleSound") == L"1"; opened = seconds(); button.onClick = [this] { touchNeedle(); }; pile.onClick = [this] { turnNotes(); }; ear.onDots = [this](const std::vector<bool>& on) { if (stage) stage->bars(on); }; lyrics.onChange = [this] { drawLine(true); };
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = className; RegisterClassW(&c);
     covers.onChange = [this](unsigned parts) {
         if (parts & Parts::pile) disk.run([p = covers.pile, f = pileFile] { if (p) savePicture(*p, f); });
         redraw(parts, true);
+        if (covers.track != noted) { noted = covers.track; takeNotes(); }
     };
     SYSTEM_POWER_STATUS s; policy.pluggedIn = GetSystemPowerStatus(&s) && s.ACLineStatus != 0; readSettings();
     for (auto* g : {&powerSource, &batterySaver, &displayState}) if (auto h = RegisterPowerSettingNotification(mainWindow, g, DEVICE_NOTIFY_WINDOW_HANDLE)) power.push_back(h);
@@ -101,7 +102,7 @@ void Desktop::show() { isShown = true; attempts = 0; rebuild(); }
 void Desktop::hide() { isShown = false; cancel(rebuildTimer); close(); }
 void Desktop::close() {
     watch(false); cancel(lookTimer); stopCrackle(); if (dropTimer && needle.waitingFor()) { needle.giveUp(); policy.playing = needle.down(); } cancel(dropTimer);      // hidden before the music began
-    button.close(); holder = nullptr; opening++; line++; lit.reset(); ear.follow({}); stage.reset(); target.reset(); lyrics.show(false);
+    button.close(); pile.close(); drawn++; holder = nullptr; opening++; line++; lit.reset(); ear.follow({}); stage.reset(); target.reset(); lyrics.show(false);
     if (graphics) graphics->dcomp->Commit();
     if (hwnd) { closing = true; DestroyWindow(hwnd); closing = false; hwnd = nullptr; }
     graphics.reset(); parent = nullptr; monitor = nullptr;
@@ -147,7 +148,7 @@ void Desktop::open() {
             unsigned changed = (art != covers.art ? unsigned(Parts::cover) : 0) | (old != covers.pile ? unsigned(Parts::pile) : 0) | (track != covers.track || bars != wantBars ? unsigned(Parts::display) : 0);
             if (!wantBars) stage->noBars();
             if (changed) redraw(changed, true);
-            drawLine(false);
+            drawLine(false); if (!notes.empty()) drawNotes(false);
             later(1000, [this] { if (graphics) graphics->rest(); });
         });
     });
@@ -163,6 +164,29 @@ void Desktop::music(const PlayerState& s) {
     }
     note("music: %s, %s", s.track ? s.track->title.c_str() : "-", s.playing ? "playing" : "paused");
     look(); lyrics.follow(s); refresh(true); covers.follow(s);
+    if (s.playing && s.track && letters.played(*s.track)) { lands = true; if (s.track == noted) takeNotes(); }
+}
+
+// MARK: notes
+
+void Desktop::takeNotes() {
+    auto all = noted ? letters.shelf().notes(*noted) : std::vector<Record>(); auto sorted = [](std::vector<Record> v) { std::vector<std::string> o; for (auto& r : v) o.push_back(r.fragment()); std::sort(o.begin(), o.end()); return o; };
+    if (!lands && sorted(all) == sorted(notes)) return;       // the same ones, perhaps in the order they were leafed through
+    notes = all; drawNotes(true);
+}
+void Desktop::turnNotes() { if (notes.size() < 2) return; std::rotate(notes.begin(), notes.begin() + 1, notes.end()); note("the next note"); drawNotes(true); }
+void Desktop::drawNotes(bool animated) {
+    int mine = ++drawn; if (notes.empty()) lands = false;
+    if (!stage) return;
+    bool seen = sceneSeen && !asleep && !locked; if (notes.empty() || (lands && !seen)) { stage->stick(nullptr, animated && seen); placeNeedle(); return; }      // it waits until someone can see it land
+    bool landing = std::exchange(lands, false);
+    later(landing ? 1000 : 1, [this, mine, landing, animated] {        // the sleeve comes first
+        if (mine != drawn || !stage || notes.empty()) return;
+        background([this, mine, landing, animated, s = stage, r = notes[0], older = int(notes.size()) - 1, moves = !policy.reduceMotion] () mutable {
+            auto p = NoteArt::draw(*s->assets, r.words, r.from, older, landing && moves, [](const std::string& f) { return readPicture(f); }, notePen());
+            post([this, mine, animated, s = std::move(s), p] { if (mine != drawn || s != stage) return; note("a note is on the sleeve, %d under it", int(notes.size()) - 1); stage->stick(p, animated && sceneSeen && !asleep && !locked); placeNeedle(); });
+        });
+    });
 }
 
 // MARK: the needle
@@ -171,6 +195,8 @@ void Desktop::setNeedleSound(bool on) { wantNeedleSound = on; setSetting(L"Needl
 void Desktop::placeNeedle() {
     if (!stage || !holder) return;
     Rect r = stage->armPlace(); button.place(holder, shownRoom, needle.down(), {area.left + r.x0, area.top + r.y0, area.left + r.x1, area.top + r.y1});
+    Rect n{}; auto edge = notes.size() > 1 ? stage->notePlace(n) : std::vector<POINT>(); if (edge.empty()) { pile.close(); return; }
+    pile.place(holder, L"Show the next note", edge, {area.left + n.x0, area.top + n.y0, area.left + n.x1, area.top + n.y1});
 }
 /// The arm was clicked: up it goes and the music stops, or it lands, crackles, and the music starts.
 void Desktop::touchNeedle() {
@@ -238,6 +264,7 @@ void Desktop::refresh(bool animated) {
     note("playing %d visible %d awake %d saver %d still %d resting %d plugged in %d: moving %d", policy.playing, policy.visible, policy.displayAwake, policy.lowPower, policy.reduceMotion, policy.resting, policy.pluggedIn, policy.mayMove());
     ear.follow(wantBars && policy.mayMove() ? std::optional(player) : std::nullopt);
     placeNeedle(); stage->update(policy.playing, policy.mayMove(), animated && policy.visible && policy.displayAwake && !policy.reduceMotion);
+    if (lands && !notes.empty() && sceneSeen && policy.displayAwake) drawNotes(true);
 }
 
 // MARK: being covered
@@ -262,7 +289,7 @@ void Desktop::look() {
     if (player != policy.visible || any != sceneSeen) note("player %s", player ? "in view" : "covered");
     policy.visible = player; sceneSeen = any;
 }
-void Desktop::lookSoon() { if (!lookTimer) lookTimer = later(200, [this] { lookTimer = 0; bool was = policy.visible, words = wordsSeen; look(); if (policy.visible != was || wordsSeen != words) refresh(false); }); }
+void Desktop::lookSoon() { if (!lookTimer) lookTimer = later(200, [this] { lookTimer = 0; bool was = policy.visible, words = wordsSeen, scene = sceneSeen; look(); if (policy.visible != was || wordsSeen != words || sceneSeen != scene) refresh(false); }); }
 /// Listens for windows being moved only while music plays, so nothing wakes Spindle otherwise.
 void Desktop::watch(bool on) {
     const DWORD range[][2] = {{EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND}, {EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND}, {EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND}, {0x8017, 0x8018}};   // the last is cloaking, for virtual desktops

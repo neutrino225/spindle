@@ -6,7 +6,7 @@
 
 **A record player that lives on your Mac's desktop and plays along with Spotify and Apple Music.**
 
-[**Download for Mac**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg) &nbsp; | &nbsp; [**Download for Windows (beta)**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe) &nbsp; | &nbsp; [Website](https://spindleapp.vercel.app/) &nbsp; | &nbsp; [Releases](https://github.com/neutrino225/spindle/releases)
+[**Download for Mac**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle.dmg) &nbsp; | &nbsp; [**Download for Windows (beta)**](https://github.com/neutrino225/spindle/releases/latest/download/Spindle-Setup.exe) &nbsp; | &nbsp; [Website](https://spindleapp.vercel.app/) &nbsp; | &nbsp; [What's new](CHANGELOG.md)
 
 [![Build](https://github.com/neutrino225/spindle/actions/workflows/build.yml/badge.svg)](https://github.com/neutrino225/spindle/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/neutrino225/spindle?color=7f372b)](https://github.com/neutrino225/spindle/releases/latest)
@@ -50,6 +50,12 @@ Turn on **Needle Drop Sound** in the menu to hear a soft crackle as it lands. If
 ## Visualizer
 
 Turn on **Show Visualizer** in the menu and ten small bars move with the music at the end of the turntable's display. It's off until you ask for it, and moves only while the record turns. On a Mac it needs macOS 14.4 or later and listens only to Spotify or Apple Music. Older versions of Windows can't pick out one app, so there it measures everything the PC plays. The sound is never kept or sent.
+
+## Send a record
+
+Coming in the next version. While a song plays, choose **Send This Record** in the menu, write a few words on the sticky note and send the link to anyone. When they open it, your note lands on the sleeve on their desktop, and it's there again each time the song plays. Without Spindle they still see your note and the cover on a web page, and can play the song in Spotify or Apple Music.
+
+Records you're sent are kept under **Records for You** until you throw them away. If one arrives while something else is playing, it waits there and doesn't interrupt.
 
 ## Updating
 

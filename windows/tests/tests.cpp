@@ -1,5 +1,7 @@
 // Runs everywhere: ./windows/build.sh test
 #include "../src/core/needle.h"
+#include "../src/core/noteart.h"
+#include "../src/core/record.h"
 #include "../src/core/canvas.h"
 #include "../src/core/levels.h"
 #include "../src/core/lyrics.h"
@@ -193,14 +195,14 @@ TEST(menu_saysWhatIsPlaying) {
     CHECK(!s.lyrics); CHECK(s.label({Item::lyrics, 0, {}}) == "Show Lyrics"); CHECK(s.lyricsNote() == "Looks up each song on lrclib.net"); s.missing = true; CHECK(s.lyricsNote() == "No timed lyrics found for this song");
 }
 TEST(menu_keysReachEverythingAndComeBack) {
-    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 12); std::set<int> seen; int at = -1; for (int i = 0; i < 10; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 9 && at == 1);
-    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 11 && l.move(11, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 11);
+    MenuLayout l(3); using K = MenuLayout::Key; CHECK(l.rows.size() == 13); std::set<int> seen; int at = -1; for (int i = 0; i < 11; i++) { at = l.move(at, K::down); seen.insert(at); } CHECK(seen.size() == 10 && at == 1);
+    CHECK(l.move(1, K::right) == 2 && l.move(3, K::right) == 1 && l.move(1, K::left) == 3); CHECK(l.move(1, K::up) == 12 && l.move(12, K::down) == 1 && l.move(4, K::up) == 3 && l.move(5, K::left) == 5 && l.move(-1, K::up) == 12);
     for (auto& a : l.rows) for (auto& b : l.rows) if (&a != &b) CHECK(a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h);
 }
 TEST(menu_newerVersionComesFirst) {
     using K = MenuLayout::Key; MenuLayout l(3, true), old(3); CHECK(l.rows[0].item == Item::update && l.rows[1].item == Item::song && l.rows.size() == old.rows.size() + 1 && l.lines.size() == old.lines.size() + 1 && l.height > old.height);
     CHECK(l.lines[0] > l.rows[0].box.y + l.rows[0].box.h && l.lines[0] < l.rows[1].box.y);
-    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 12 && l.move(12, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
+    CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 13 && l.move(13, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
     MenuLayout five(5, true); CHECK(five.move(2, K::down) == 5 && five.move(5, K::up) == 2 && five.move(4, K::down) == 7 && five.move(6, K::right) == 2); MenuLayout none(0, true); CHECK(none.move(0, K::down) == 2 && none.move(2, K::up) == 0);
     MenuState s; s.update = "1.2.0"; CHECK(s.label(l.rows[0]) == "Update to Spindle 1.2.0…"); CHECK(s.checking && s.label({Item::checking, 0, {}}) == "Check for Updates" && s.isChecked({Item::checking, 0, {}})); s.checking = false; CHECK(!s.isChecked({Item::checking, 0, {}}) && !s.isChecked(l.rows[0]) && !s.isChecked({Item::quit, 0, {}}));
 }
@@ -447,6 +449,50 @@ static Pen blocks(const LyricsPage& p, const std::string&) {
 }
 static std::vector<std::shared_ptr<const SceneAssets>> everyRoom() { std::vector<std::shared_ptr<const SceneAssets>> o; for (auto* r : {"rain", "gold", "dusk"}) for (auto* s : {"2560x1664", "1920x1080"}) { auto a = SceneAssets::open(rooms() + "/" + r + "/" + s); CHECK(a); if (a) o.push_back(a); } return o; }
 static Rect inkOf(const Mask& m) { Rect r{m.w, m.h, 0, 0}; for (int y = 0; y < m.h; y++) for (int x = 0; x < m.w; x++) if (m.px[size_t(y) * m.w + x] > 128) r = {std::min(r.x0, x), std::min(r.y0, y), std::max(r.x1, x + 1), std::max(r.y1, y + 1)}; return r; }
+TEST(record_linksSayTheSameEverywhere) {
+    auto split = [](const std::string& s, char by) { std::vector<std::string> o(1); for (char c : s) if (c == by) o.emplace_back(); else o.back() += c; return o; }; int n = 0;
+    for (auto& l : split(readFile(fixtures() + "/records.txt"), '\n')) {
+        if (l.empty() || l[0] == '#') continue;
+        auto f = split(l, '\t'); n++;
+        if (f[0] == "read" && f.size() == 3) { auto r = Record::read(f[1]); bool ok = (r ? r->fragment() : "nothing") == f[2]; if (!ok) std::printf("  %s\n", l.c_str()); CHECK(ok); if (r) CHECK(Record::read(r->fragment()) == r && Record::link("spindle://record?" + f[1]) == r); }
+        else if (f[0] == "same" && f.size() == 6) { auto r = *Record::read("t=x"); r.title = f[1]; r.artist = f[2]; bool ok = r.isSame({f[3], f[4], ""}) == (f[5] == "yes"); if (!ok) std::printf("  %s\n", l.c_str()); CHECK(ok); }
+        else CHECK(false);
+    }
+    CHECK(n > 20);
+    CHECK(Record::link("SPINDLE://Record/?t=Harlem")); for (auto* bad : {"spindle://record", "spindle://else?t=x", "https://record?t=x", "t=x", "", "spindle://record?a=x"}) CHECK(!Record::link(bad));
+}
+TEST(record_opensInEitherPlayer) {
+    auto r = *Record::read("t=100%25%20%26&a=Bill%20Withers"); CHECK(r.place(Player::spotify, false) == "spotify:search:100%25%20%26%20Bill%20Withers" && r.place(Player::music, true) == "https://music.apple.com/us/search?term=100%25%20%26%20Bill%20Withers");
+    r = *Record::read("t=x&s=3n3Ppam7vgaVa1iaRUc9Lp&m=1440"); CHECK(r.place(Player::spotify, false) == "spotify:track:3n3Ppam7vgaVa1iaRUc9Lp" && r.place(Player::spotify, true) == "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp" && r.place(Player::music, false) == "music://music.apple.com/us/song/1440");
+}
+TEST(shelf_keepsNotesAndForgetsTheRest) {
+    Shelf s; auto a = *Record::read("t=Harlem&a=Bill%20Withers&n=one"), b = *Record::read("t=Harlem&a=Bill%20Withers&n=two"), c = *Record::read("t=Other"); Track t{"Harlem (Live)", "Bill Withers", ""};
+    s.add(a); s.add(b); s.add(c); CHECK(s.fresh() == 3 && s.notes(t) == std::vector({b, a})); CHECK(Shelf(s.text()).all == s.all); s.add(a); CHECK(s.all.size() == 3 && s.notes(t)[0] == a);
+    CHECK(s.played(t) && !s.played(t) && s.fresh() == 1); CHECK(!s.played({"Other", "", ""}) && s.all.size() == 2); s.remove(a); CHECK(s.notes(t) == std::vector({b})); CHECK(Shelf("rubbish\n*\n\n*t=x\n").all.size() == 1);
+    for (int i = 0; i < 120; i++) { s.add(*Record::read("t=" + std::to_string(i))); }
+    CHECK(s.all.size() == 100);
+}
+TEST(menu_listsRecords) {
+    using K = MenuLayout::Key; MenuLayout with(3, false, false, true), old(3); CHECK(with.rows.size() == old.rows.size() + 1); MenuState s; CHECK(s.isOff({Item::send, 0, {}})); s.track = Track{"a", "b", "c"}; CHECK(!s.isOff({Item::send, 0, {}}));
+    for (int i = 0; i < 9; i++) s.records.push_back({*Record::read("t=S" + std::to_string(i) + (i ? "&a=A&b=Maya" : "")), i == 0});
+    auto l = MenuLayout::page(MenuLayout::onPage, true); CHECK(l.rows.size() == 16 && l.rows[0].item == Item::back && l.rows.back().item == Item::older); CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 1 && l.move(1, K::right) == 2 && l.move(2, K::left) == 1 && l.move(15, K::down) == 0 && l.move(0, K::left) == 0);
+    CHECK(s.label(l.rows[1]) == "S0" && s.label(l.rows[3]) == "S1, A, from Maya" && s.label(l.rows[4]) == "Throw Away S1" && s.label(l.rows.back()) == "Older Records"); s.first = 7; CHECK(s.label(l.rows[3]) == "S8, A, from Maya" && s.label(l.rows.back()) == "Newest Records");
+}
+TEST(note_wordsStayOnThePaper) {
+    LyricsPage p; p.letters = NoteArt::em; Pen pen = blocks(p, "");
+    for (auto [w, n] : {std::pair<std::string, std::string>{"This one always makes me think of you.", "Maya"}, {"Hi", ""}, {std::string(80, 'm'), "Maximilian the Younger"}, {"یہ گانا تمہارے لیے ہے", "فیضان"}}) {
+        Mask m = NoteArt::write(w, n, 240, pen); Rect r = inkOf(m); CHECK(r.x0 > 2 && r.y0 > 2 && r.x1 < 238 && r.y1 < 238 && r.x1 > r.x0); CHECK(m.px == NoteArt::write(w, n, 240, pen).px);
+    }
+    CHECK(NoteArt::pieces("a❤️👍🏽🇵🇰🇫🇷é").size() == 6 || NoteArt::pieces("a❤️👍🏽🇵🇰🇫🇷é").size() == 5); CHECK(NoteArt::pieces("سلام دنیا").size() == 1);
+}
+TEST(note_everyRoomHasItsPaper) {
+    LyricsPage p; p.letters = NoteArt::em; Pen pen = blocks(p, ""); auto read = [](const std::string& f) -> Picture { return f.size() > 4 && f.substr(f.size() - 4) == ".jpg" ? [&] { auto m = png::read(f.substr(0, f.size() - 4) + "_mask.png"); if (!m) return Picture(); auto i = std::make_shared<Image>(m->w, m->h); for (size_t k = 0; k < i->px.size(); k++) i->px[k] = 200; return Picture(i); }() : png::read(f); };
+    for (auto& a : everyRoom()) {
+        auto n = NoteArt::draw(*a, "This one always makes me think of you.", "Maya", 3, true, read, pen); if (!n) { std::printf("  no paper in %s\n", a->folder.c_str()); CHECK(false); continue; }
+        Box s = a->box("now"); CHECK(n->top->w == n->box.w && n->under && n->edge.size() == 48 && n->landing->w == 6 * n->box.w && n->landing->h == 5 * n->box.h && n->landing->h < 8192); for (auto& q : n->edge) CHECK(n->box.x + q.x > s.x - 4 && n->box.x + q.x < s.x + s.w + 4 && n->box.y + q.y > s.y - 4 && n->box.y + q.y < s.y + s.h + 4);
+        CHECK(std::equal(n->top->at(0, 9), n->top->at(0, 9) + n->box.w * 4, n->landing->at(5 * n->box.w, 4 * n->box.h + 9))); auto one = NoteArt::draw(*a, "b", "", 0, false, read, pen); CHECK(one && !one->under && !one->landing);
+    }
+}
 TEST(place_everyRoomHasOneAndItsPictures) {
     for (auto& a : everyRoom()) { CHECK(a->lyrics); if (!a->lyrics) continue; Box b = a->box("lyrics"); auto on = png::read(a->file("lyrics_on.png")); CHECK(on && on->w == b.w && on->h == b.h); if (a->lyrics->finger) { auto f = png::read(a->file("lyrics_fog.png")); CHECK(f && f->w == b.w && f->h == b.h); } }
     auto old = SceneAssets::open(fixtures() + "/640x416"); CHECK(old && !old->lyrics); if (old) CHECK(!lyricsPicture(*old, Image(10, 10), "one", {}, blocks));

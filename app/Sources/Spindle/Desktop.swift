@@ -7,7 +7,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
 
 /// One window per display, kept in step with the music and the power rules.
 @MainActor final class Desktop {
-    private struct Screen { let window: NSWindow, view: SceneView, pixels: CGSize, redraw: Redrawer, needle: NeedleButton, room: String }
+    private struct Screen { let window: NSWindow, view: SceneView, pixels: CGSize, redraw: Redrawer, needle: NeedleButton, pile: NeedleButton, room: String }
     private struct Pictures: @unchecked Sendable { var now, label, pile, display, lit: CGImage? }
     private var screens: [UInt32: Screen] = [:], retired: [NSWindow] = [], tokens: [(NotificationCenter, NSObjectProtocol)] = []
     let scenes: [SceneChoice]
@@ -39,12 +39,18 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     var onNeedle: ((Player, Bool) async -> Bool)?
     var needleSound = UserDefaults.standard.bool(forKey: "needleSound") { didSet { UserDefaults.standard.set(needleSound, forKey: "needleSound"); if needleSound { crackle.play() } else { crackle.stop() } } }
 
+    /// The notes that came with the song on the sleeve, the one on top first.
+    private(set) var notes: [Record] = []
+    private let post: Post
+    private var lands = false, noted: Track?, drawn = 0
+
     let lyrics: LyricsFollower
     /// Off until the user asks for it, because it tells a website which songs are played.
     var showLyrics: Bool { didSet { UserDefaults.standard.set(showLyrics, forKey: "showLyrics"); if !showLyrics { lyrics.clear() }; refresh(animated: true) } }
     var hasLyrics: Bool { screens.isEmpty || screens.values.contains { $0.view.hasLyrics } }
 
-    init(scenes: URL, support: URL, source: ArtworkSource, lyrics: LyricsFollower) {
+    init(scenes: URL, support: URL, source: ArtworkSource, lyrics: LyricsFollower, post: Post) {
+        self.post = post
         showBars = Visualizer.isPossible && UserDefaults.standard.bool(forKey: "showVisualizer"); self.lyrics = lyrics; showLyrics = UserDefaults.standard.bool(forKey: "showLyrics")
         spinOnBattery = UserDefaults.standard.bool(forKey: "spinOnBattery"); policy.spinOnBattery = spinOnBattery
         self.scenes = SceneChoice.available(in: scenes); scene = SceneChoice.pick(UserDefaults.standard.string(forKey: "scene"), from: self.scenes)
@@ -55,6 +61,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             guard let self else { return }
             if parts.contains(.pile) { savePile() }
             for s in screens.values { s.redraw.request(parts, animated: true) }
+            if covers.track != noted { noted = covers.track; takeNotes() }
         }
         lyrics.onChange = { [weak self] words in
             guard let self else { return }
@@ -96,7 +103,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         guard s != scene else { return }
         UserDefaults.standard.set(s.id, forKey: "scene"); scene = s
         guard isShown else { return }
-        for s in screens.values { s.needle.close() }; retired += screens.values.map(\.window); screens = [:]; rebuild()
+        for s in screens.values { s.needle.close(); s.pile.close() }; retired += screens.values.map(\.window); screens = [:]; rebuild()
         if screens.isEmpty { retire() }
     }
     private func retire() { for w in retired { w.close() }; retired = [] }
@@ -114,6 +121,33 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         }
         refresh(animated: true)
         if let s { covers.follow(s) }
+        if let s, s.isPlaying, let t = s.track, post.played(t) { lands = true; if t == noted { takeNotes() } }
+    }
+    // MARK: notes
+
+    /// Finds the notes for the song on the sleeve again, after another song came on or a record was sent or thrown away.
+    func takeNotes() {
+        let all = noted.map { post.shelf.notes(for: $0) } ?? []; if all == notes && !lands { return }
+        notes = Set(all.map(\.fragment)) == Set(notes.map(\.fragment)) && !lands ? notes : all; drawNotes(animated: true)
+    }
+    /// Brings the next one to the front.
+    private func turnNotes() { guard notes.count > 1 else { return }; notes.append(notes.removeFirst()); drawNotes(animated: true) }
+    private func drawNotes(animated: Bool) {
+        drawn += 1; let mine = drawn
+        guard let top = notes.first else { lands = false; for s in screens.values { s.view.note(nil, animated: animated) }; placeNeedles(); return }
+        let seen = policy.displayAwake && screens.values.contains { $0.window.occlusionState.contains(.visible) }
+        if lands, !seen { for s in screens.values { s.view.note(nil, animated: false) }; placeNeedles(); return }        // it waits until someone can see it land
+        let landing = lands; lands = false
+        Task { [weak self] in
+            if landing { try? await Task.sleep(for: .seconds(1)) }        // the sleeve comes first
+            guard let self else { return }
+            for s in screens.values {
+                let p = await s.view.drawNote(top, older: notes.count - 1, landing: landing && !policy.reduceMotion); guard mine == drawn else { return }
+                s.view.note(p, animated: animated && s.window.occlusionState.contains(.visible))
+            }
+            placeNeedles(); CATransaction.flush(); guard landing else { malloc_zone_pressure_relief(nil, 0); return }
+            try? await Task.sleep(for: .seconds(2)); malloc_zone_pressure_relief(nil, 0)
+        }
     }
     /// The arm was clicked: up it goes and the music stops, or it lands, crackles, and the music starts.
     func touchNeedle() {
@@ -141,7 +175,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             log.notice("needle: the player did not listen"); needle.giveUp(); policy.isPlaying = needle.isDown; if !needle.isDown { crackle.stop() }; refresh(animated: true)
         }
     }
-    private func close(_ s: Screen) { s.needle.close(); s.window.close() }
+    private func close(_ s: Screen) { s.needle.close(); s.pile.close(); s.window.close() }
     var song: (track: Track?, cover: CGImage?) { (covers.track, covers.art) }
     func retryCover() { covers.retry() }
 
@@ -160,6 +194,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         }
         for (id, s) in found { screens[id]?.window.setFrame(s.frame, display: false) }
         for id in plan.add { screens[id]?.redraw.request(.all, animated: false) }
+        if !plan.add.isEmpty, !notes.isEmpty { drawNotes(animated: false) }
         refresh(animated: false)
     }
     private func open(_ s: NSScreen) throws -> Screen {
@@ -180,7 +215,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             if !w.isVisible { w.orderFrontRegardless(); placeNeedles() }
             retire()
             CATransaction.flush(); malloc_zone_pressure_relief(nil, 0)   // hand working memory back
-        }, needle: NeedleButton { [weak self] in self?.touchNeedle() }, room: scene.id)
+        }, needle: NeedleButton { [weak self] in self?.touchNeedle() }, pile: NeedleButton { [weak self] in self?.turnNotes() }, room: scene.id)
     }
 
     /// Builds the pictures off the main thread, always from the latest covers.
@@ -208,10 +243,12 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             s.view.update(playing: p.isPlaying, moving: p.mayMove, animated: animated && p.isVisible && p.displayAwake && !p.reduceMotion)
         }
         placeNeedles(); visualizer.follow(showBars && moves ? player : nil)
+        if lands, !notes.isEmpty, policy.displayAwake, screens.values.contains(where: { $0.window.occlusionState.contains(.visible) }) { drawNotes(animated: true) }
     }
     private func placeNeedles() {
         for s in screens.values where s.window.isVisible {
             s.view.layoutSubtreeIfNeeded(); let r = s.view.armPlace, f = s.window.frame; s.needle.place(room: s.room, down: needle.isDown, over: NSRect(x: f.minX + r.minX, y: f.minY + r.minY, width: r.width, height: r.height))
+            if notes.count > 1, let p = s.view.notePlace { s.pile.place(p.shape, over: p.rect.offsetBy(dx: f.minX, dy: f.minY), says: "Show the next note") } else { s.pile.hide() }
         }
     }
     /// macOS tells any app where windows are, though not what is in them. Widgets lie just above the desktop icons.

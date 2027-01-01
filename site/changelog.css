@@ -1,0 +1,11 @@
+/* What's new: each version with its name beside it, like the track list on the back of a sleeve. */
+.log{background:radial-gradient(70rem 44rem at 84% -6rem,var(--rust),#4f2018 34%,var(--oxblood) 62%,transparent) no-repeat,var(--black)}
+.log .nav{position:absolute}.log .nav::before{content:none}.log .nav .button{margin-left:auto}
+.log main{max-width:76rem;padding:clamp(9rem,20vh,14rem) 0 7rem}.log h1{position:static;font-size:var(--huge);margin-bottom:clamp(3rem,8vw,7rem)}
+.release{display:grid;grid-template-columns:minmax(10rem,1fr) minmax(0,2.6fr);gap:1rem clamp(1.5rem,5vw,5rem);padding:3rem 0;border-top:1px solid color-mix(in srgb,var(--dust) 24%,transparent);scroll-margin-top:1rem}
+.release .when{font:700 var(--mid)/1.15 var(--head);letter-spacing:-.02em;color:var(--bone)}.when a{text-decoration:none}.when a:hover{text-decoration:underline}.when time{display:block;margin-top:.5rem;font:400 1.0625rem/1.4 var(--text);letter-spacing:0;color:var(--dust)}
+.release h2{font-size:clamp(1.75rem,3vw,2.5rem);line-height:1.1;letter-spacing:-.03em}.release ul{display:grid;gap:.9rem;max-width:40rem;margin:1.4rem 0 1.2rem}.release li{color:var(--dust)}.release li b{color:var(--bone)}
+.files{font-size:1.0625rem;color:var(--dust)}.files:hover{color:var(--bone)}
+.next{border-top:0;margin-bottom:3rem;padding:clamp(1.75rem,4vw,3rem);border-radius:1.25rem;background:var(--rust)}.next li{color:var(--bone)}.next ul{margin-bottom:0}
+.end{max-width:40rem;padding-top:3rem;border-top:1px solid color-mix(in srgb,var(--dust) 24%,transparent)}
+@media (max-width:760px){.release{grid-template-columns:1fr;padding:2.25rem 0}.next{margin-inline:-.5rem;padding:1.75rem 1.5rem}.when time{display:inline;margin-left:.8rem}}

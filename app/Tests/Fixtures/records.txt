@@ -1,0 +1,30 @@
+# What a link says, and what may be taken from it. The website, the Mac app and the Windows app all have to agree.
+# read <tab> fragment <tab> the same thing written out again, or "nothing"
+read	t=Harlem&a=Bill%20Withers&n=Think%20of%20you%21&b=Maya	t=Harlem&a=Bill%20Withers&n=Think%20of%20you%21&b=Maya
+read	b=Maya&t=Harlem	t=Harlem&b=Maya
+read	a=Bill%20Withers	nothing
+read		nothing
+read	t=%20%0A	nothing
+read	t=Harlem&n=%ZZ&a=%FF	t=Harlem
+read	t=Harlem&t=Other&n	t=Harlem
+read	t=Harlem&n=a%00b%0A%0Ac%E2%80%AEd&x=1	t=Harlem&n=a%20b%20c%20d
+read	t=100%25%20%26%20more%3D%2B	t=100%25%20%26%20more%3D%2B
+read	t=Jos%C3%A9&n=%E2%9D%A4%EF%B8%8F%20%F0%9F%8E%B6	t=Jos%C3%A9&n=%E2%9D%A4%EF%B8%8F%20%F0%9F%8E%B6
+read	t=x&n=123456789%20123456789%20123456789%20123456789%20123456789%20123456789%20123456789%20123456789%20gone	t=x&n=123456789%20123456789%20123456789%20123456789%20123456789%20123456789%20123456789%20123456789
+read	t=x&b=%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6	t=x&b=%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6%F0%9F%8E%B6
+read	t=x&s=3n3Ppam7vgaVa1iaRUc9Lp&m=1440&c=https%3A%2F%2Fi.scdn.co%2Fimage%2Fab67616d0000b273	t=x&s=3n3Ppam7vgaVa1iaRUc9Lp&m=1440&c=https%3A%2F%2Fi.scdn.co%2Fimage%2Fab67616d0000b273
+read	t=x&s=3n3Ppam7vgaVa1iaRUc9Lp%22&m=-1&c=https%3A%2F%2Fevil.example%2Fi.scdn.co%2Fimage%2Fa	t=x
+read	t=x&c=http%3A%2F%2Fi.scdn.co%2Fimage%2Fa&s=short	t=x
+read	t=x&c=https%3A%2F%2Fis1-ssl.mzstatic.com%2Fimage%2Fthumb%2Fa_b-c%2Fd.jpg%2F600x600bb.jpg	t=x&c=https%3A%2F%2Fis1-ssl.mzstatic.com%2Fimage%2Fthumb%2Fa_b-c%2Fd.jpg%2F600x600bb.jpg
+# same <tab> title <tab> artist <tab> title <tab> artist <tab> yes or no
+same	Harlem	Bill Withers	Harlem	Bill Withers	yes
+same	Harlem	Bill Withers	HARLEM (Remastered 2009)	bill withers	yes
+same	Harlem - Live	Bill Withers	Harlem	Bill Withers & Friends	yes
+same	Caroline, No	The Beach Boys	Caroline No	The Beach Boys	yes
+same	Harlem	Bill Withers	Harlem	Duke Ellington	no
+same	Harlem	Bill Withers	Harlem Shuffle	Bill Withers	no
+same	Harlem	Bill Withers	Harlem		yes
+same	(You Gotta) Fight	Beastie Boys	You Gotta Fight	Beastie Boys	yes
+same	José	A	José	A	yes
+same	!!!	A	???	A	no
+same	君が代	A	君が代	A	yes

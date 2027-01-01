@@ -1,6 +1,6 @@
 #pragma once
 // Smooth shapes for the menu and the tray icon, and where everything in the menu goes.
-#include "music.h"
+#include "record.h"
 #include "scene.h"
 
 namespace spindle {
@@ -22,7 +22,7 @@ private:
     template <class D, class S> void paint(RectF area, D distance, S source);
 };
 
-/// The logo in one colour: a record and its arm, and a dot in the corner when there is a newer version.
+/// The logo in one colour: a record and its arm, and a dot in the corner when there is a newer version or a record for you.
 Image trayIcon(int size, bool white, bool dot = false);
 
 /// Colours of the menu, following Windows' own.
@@ -31,12 +31,15 @@ struct Theme {
     static Theme make(bool dark, Colour accent);
 };
 
-enum class Item { update, song, room, battery, lyrics, needle, bars, login, checking, automatic, visible, quit };
+enum class Item { update, song, room, send, records, back, record, discard, older, battery, lyrics, needle, bars, login, checking, automatic, visible, quit };
 struct MenuRow { Item item; int index; RectF box; };      // in 96 dpi units
 struct MenuLayout {
     static constexpr float width = 296;
     float height = 0; std::vector<MenuRow> rows; std::vector<float> lines;
-    explicit MenuLayout(int rooms, bool update = false, bool automatic = false);
+    explicit MenuLayout(int rooms, bool update = false, bool automatic = false, bool records = false);
+    /// The page with the records people sent: so many of them, and whether there are more.
+    static MenuLayout page(int records, bool more);
+    static constexpr int onPage = 7;
     /// Where the arrow keys go from a row. -1 is nowhere yet.
     enum class Key { up, down, left, right };
     int move(int from, Key k) const;
@@ -48,7 +51,11 @@ struct MenuState {
     std::string update;       // the newer version, if there is one
     bool updating = false, installs = false, offersAutomatic = false;       // installs: picking it updates right here, not on a web page
     int hot = -1, down = -1; bool keys = false;       // keys: show where the keyboard is
+    std::vector<Shelf::Kept> records; bool listing = false; int first = 0, fresh = 0;      // on the page with records, `first` is the one at its top
     std::string title() const, artist() const;
+    const Shelf::Kept& kept(const MenuRow& r) const { return records[size_t(first + r.index)]; }
+    std::string about(const Record& r) const;
+    bool isOff(const MenuRow& r) const { return r.item == Item::send && !track; }
     std::string label(const MenuRow& r) const;
     std::string lyricsNote() const;
     bool isChecked(const MenuRow& r) const;

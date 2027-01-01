@@ -5,7 +5,7 @@ import SpindleCore
 
 private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "needle")
 
-/// Lets the arm be clicked. The picture lies under Finder's icons, where no click arrives, so this is a clear window in the shape of the arm just above them.
+/// Lets the arm be clicked, or a pile of notes. The picture lies under Finder's icons, where no click arrives, so this is a clear window in the shape of the arm just above them.
 /// It is under every app's windows, draws nothing one could see, and never takes the keyboard.
 @MainActor final class NeedleButton {
     private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true), face = Face(frame: .zero)
@@ -15,9 +15,9 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.canHide = false; panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false; panel.animationBehavior = .none; panel.isExcludedFromWindowsMenu = true; panel.contentView = face; face.click = click
     }
-    func place(room: String, down: Bool, over r: NSRect) {
-        panel.setFrame(r, display: false); face.shape = Needle.shape(room: room, down: down, in: r.size); face.setAccessibilityLabel(down ? "Lift the needle" : "Drop the needle"); panel.orderFrontRegardless()
-    }
+    func place(room: String, down: Bool, over r: NSRect) { place(Needle.shape(room: room, down: down, in: r.size), over: r, says: down ? "Lift the needle" : "Drop the needle") }
+    func place(_ shape: CGPath?, over r: NSRect, says label: String) { panel.setFrame(r, display: false); face.shape = shape; face.setAccessibilityLabel(label); panel.orderFrontRegardless() }
+    func hide() { panel.orderOut(nil) }
     func close() { panel.close() }
 
     private final class Face: NSView {

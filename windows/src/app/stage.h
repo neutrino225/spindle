@@ -2,6 +2,7 @@
 #include "win.h"
 #include "../core/levels.h"
 #include "../core/motion.h"
+#include "../core/noteart.h"
 #include "../core/music.h"
 #include "../core/scene.h"
 #include <d3d11_1.h>
@@ -50,6 +51,10 @@ public:
     /// Which dots at the end of the display are lit, top row first. Nothing else is drawn again.
     void bars(const std::vector<bool>& on);
     void noBars();
+    /// Puts a note on the sleeve, or takes it away. If it is meant to land, it does so now.
+    void stick(const std::shared_ptr<const NotePictures>& p, bool animated);
+    /// Where the settled note is, in the window, and its edge from that corner. Nothing without one.
+    std::vector<POINT> notePlace(Rect& r) const;
     IDCompositionVisual* root() const { return top.get(); }
     const std::shared_ptr<const SceneAssets> assets;
 private:
@@ -58,6 +63,7 @@ private:
     std::shared_ptr<Graphics> g;
     Visual top, plane, turner, armBox, armPicture;
     Slot now, pile, display, label, words;
+    Visual under, paper, sheet; Box noteBox{}; std::vector<Point> noteEdge; UINT_PTR noteTimer = 0;
     Visual glow; std::shared_ptr<const BarsArt> art; Com<IDCompositionSurface> dots; bool glows = false;
     Visual mist; double mistFrom = 0, mistTo = 0, mistStart = 0, mistOver = 0; bool misted = false;
     Com<IDCompositionRotateTransform> turn;
