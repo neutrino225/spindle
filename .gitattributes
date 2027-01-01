@@ -1,0 +1,2 @@
+# The tests read these byte for byte, on Windows too
+app/Tests/Fixtures/*.txt text eol=lf

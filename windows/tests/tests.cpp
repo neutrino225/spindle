@@ -449,6 +449,7 @@ static Pen blocks(const LyricsPage& p, const std::string&) {
 }
 static std::vector<std::shared_ptr<const SceneAssets>> everyRoom() { std::vector<std::shared_ptr<const SceneAssets>> o; for (auto* r : {"rain", "gold", "dusk"}) for (auto* s : {"2560x1664", "1920x1080"}) { auto a = SceneAssets::open(rooms() + "/" + r + "/" + s); CHECK(a); if (a) o.push_back(a); } return o; }
 static Rect inkOf(const Mask& m) { Rect r{m.w, m.h, 0, 0}; for (int y = 0; y < m.h; y++) for (int x = 0; x < m.w; x++) if (m.px[size_t(y) * m.w + x] > 128) r = {std::min(r.x0, x), std::min(r.y0, y), std::max(r.x1, x + 1), std::max(r.y1, y + 1)}; return r; }
+// The examples must keep their line ends on Windows: see .gitattributes.
 TEST(record_linksSayTheSameEverywhere) {
     auto split = [](const std::string& s, char by) { std::vector<std::string> o(1); for (char c : s) if (c == by) o.emplace_back(); else o.back() += c; return o; }; int n = 0;
     for (auto& l : split(readFile(fixtures() + "/records.txt"), '\n')) {
