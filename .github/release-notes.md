@@ -1,11 +1,9 @@
-**Send a record to a friend.**
+**Update when you feel like it.**
 
-- **Send a record:** while a song plays, choose Send This Record in the menu, write a few words on a sticky note and send the link to anyone. Your note lands on the sleeve on their desktop, and it's there again each time the song plays.
-- **Records for You:** records people send you are kept in the menu. If one arrives while something else is playing, it waits there.
-- **No Spindle needed to read it:** the link also opens as a web page with your note, and they can play the song in Spotify or Apple Music.
-- **Private by design:** your note is locked before it leaves your computer. Only people with the link can read it, and we can't.
+- **Check for Updates is a button now:** click it in the menu and Spindle looks right away, and tells you if you're up to date.
+- **You see what's happening:** if there's a new version, you can watch it download. On a Mac, click Update Now and Spindle installs it and opens again. On Windows the installer opens, and you click Update.
 
-**Already have an older version?** Open Spindle's menu and click the update. On a Mac, macOS may ask you to allow Spotify or Apple Music again.
+**Already have an older version?** Open Spindle's menu and click the update at the top. If it isn't there yet, give Spindle a day to find it, or download it below. On a Mac, macOS may ask you to allow Spotify or Apple Music again.
 
 **On Mac: download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 

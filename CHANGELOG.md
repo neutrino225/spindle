@@ -2,6 +2,12 @@
 
 Every version, newest first. Download any version from [Releases](https://github.com/neutrino225/spindle/releases).
 
+## 1.6.1, 3 January 2027
+
+**Update when you feel like it.**
+
+- **Check for Updates:** click it in the menu and Spindle looks right away. It tells you if you're up to date, and if there's a new version you can watch it download and install it from there.
+
 ## 1.6.0, 2 January 2027
 
 **Send a record to a friend.**
