@@ -1,4 +1,4 @@
-// A record that someone sends: the song, a note and a name, all of it in the link itself, after the #, which browsers never send to a server.
+// A record that someone sends: the song, a note and a name, written out as it is in the link, after the #, which browsers never send to a server. Short links: record-lock.js.
 // The Mac app (Record.swift) and the Windows app (record.cpp) follow the same rules. app/Tests/Fixtures/records.txt keeps the three in step.
 // Whoever made the link could have put anything in it, so nothing is taken as it comes.
 const LIMITS = { t: 200, a: 200, l: 200, n: 80, b: 24 }                       // title, artist, album, note, and who it is from
@@ -21,6 +21,11 @@ export const write = r => ['t', 'a', 'l', 's', 'm', 'c', 'n', 'b'].filter(k => r
 // Players write the same song in slightly different ways: "Harlem", "Harlem (Remastered)", "Harlem - Live".
 const plain = s => s.replace(/[A-Z]/g, c => c.toLowerCase()).replace(/[\u0000-\u002f\u003a-\u0040\u005b-\u0060\u007b-\u007f]/g, '')
 export const titleKey = s => { const cut = s.split(/ [(\[-]/)[0]; return plain(cut) || plain(s) }
+/// Of Apple's answers, the one that is this song: the very same title counts most, so a remix never comes first, then the album.
+export function closest(mine, all) {
+  const score = x => 2 * (plain(x.trackName ?? '') === plain(mine.t)) + (!!mine.l && plain(x.collectionName ?? '') === plain(mine.l))
+  return all.filter(x => same(mine, { t: x.trackName ?? '', a: x.artistName ?? '' })).sort((x, y) => score(y) - score(x))[0]
+}
 export const same = (a, b) => {
   const x = plain(a.a ?? ''), y = plain(b.a ?? ''); return !!titleKey(a.t) && titleKey(a.t) === titleKey(b.t) && (!x || !y || x.includes(y) || y.includes(x))
 }

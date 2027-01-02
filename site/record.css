@@ -13,7 +13,7 @@
 .slip :is(textarea,input){width:100%;margin:0;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;resize:none;overflow:hidden}.slip textarea{flex:1;min-height:0}.slip input{text-align:right}
 .slip ::placeholder{color:color-mix(in srgb,var(--rust) 82%,transparent);opacity:1}.slip :focus-visible{outline:2px solid var(--rust);outline-offset:4px}
 .say h1{position:static;max-width:9em;font-size:var(--big);line-height:1.02;letter-spacing:-.04em;white-space:normal;overflow-wrap:anywhere}.say .lead{margin:1.4rem 0 2rem;overflow-wrap:anywhere}.say .button{margin:1.6rem 0}.say .small{font-size:1.0625rem;max-width:30rem}.say #hint:not(:empty){margin-bottom:1rem;color:var(--bone)}
-.when,.phone{display:none}[data-mode=send] .sending,[data-mode=open] .opening,[data-mode=empty] .empty{display:block}[data-mode=empty] main{grid-template-columns:1fr}[data-mode=empty] .jacket{display:none}
+.when,.phone{display:none}[data-mode=send] .sending,[data-mode=open] .opening,[data-mode=empty] .empty,[data-mode=late] .late{display:block}:is([data-mode=empty],[data-mode=late]) main{grid-template-columns:1fr}:is([data-mode=empty],[data-mode=late]) .jacket{display:none}
 .touch #put,.touch .desk{display:none}.touch .phone{display:block;color:var(--bone);margin-bottom:1rem}
 .jacket{animation:arrive .8s var(--out)}.say{animation:arrive .8s .08s var(--out) backwards}@keyframes arrive{from{opacity:0;transform:translateY(1.5rem)}}
 @media (max-width:760px){.post main{grid-template-columns:1fr;gap:4.2rem;align-content:start;padding-top:.5rem}.jacket{--s:min(74vw,44svh);margin:0 12vw 0 0}.say h1{font-size:2.6rem}.say .button{width:100%}}

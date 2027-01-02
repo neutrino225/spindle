@@ -43,7 +43,7 @@ void Menu::open(MenuState s, const RECT& icon) {
             static wchar_t words[] = L"Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length.", version[] = L"Asks GitHub about once a day if there is a new version. It is told nothing about you or your music.",
                 sound[] = L"Bars on the display that move with the music while the record turns. Spindle listens to Spotify or Apple Music, or on older versions of Windows to whatever the PC is playing. The sound is never kept or sent.",
                 crackle[] = L"A soft crackle when the needle lands. Click the needle on your desktop to play or pause.",
-                sending[] = L"Opens a page where you can write a note and copy a link. The note is only in the link.", away[] = L"Throw this record and its note away",
+                sending[] = L"Opens a page where you can write a note and copy a link. Only people with the link can read it.", away[] = L"Throw this record and its note away",
                 install[] = L"New versions go in by themselves, once the music stops."; if (theme.dark) SetWindowTheme(tip, L"DarkMode_Explorer", nullptr);
             TTTOOLINFOW i{}; i.cbSize = sizeof i; i.uFlags = TTF_IDISHWND | TTF_SUBCLASS; i.hwnd = hwnd; i.uId = UINT_PTR(c); i.lpszText = r.item == Item::send ? sending : r.item == Item::discard ? away : r.item == Item::lyrics ? words : r.item == Item::needle ? crackle : r.item == Item::bars ? sound : r.item == Item::automatic ? install : version; SendMessageW(tip, TTM_ADDTOOLW, 0, LPARAM(&i)); SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, int(260 * scale)); SendMessageW(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, 15000);
         }

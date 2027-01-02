@@ -26,13 +26,14 @@
   <div class="say">
     <h1></h1>
     <p class="lead" id="song"></p>
-    <div class="when sending"><p>Write something on the note, then send the link to anyone.</p><button class="button" id="copy" type="button">Copy the link</button><p class="small" id="copied" role="status">The note is only in the link. We never see it or keep it.</p></div>
+    <div class="when sending"><p>Write something on the note, then send the link to anyone.</p><button class="button" id="copy" type="button">Copy the link</button><p class="small" id="copied" role="status">Only people with the link can read your note.</p></div>
     <div class="when opening"><a class="button" id="put">Put it on my turntable</a><p class="small desk" id="hint" role="status"></p><p class="small phone">Open this on your computer to put it on your turntable.</p>
       <p class="small">Or play it in <a id="spotify" rel="noreferrer">Spotify</a> or <a id="apple" rel="noreferrer">Apple Music</a>.<br><span class="new">New to Spindle? <a href="/#get">Get it free</a> for Mac and Windows.</span></p></div>
+    <div class="when late"><p>We couldn’t fetch it just now. Check your internet, then try again.</p><button class="button" id="again" type="button">Try again</button></div>
     <div class="when empty"><p>This link doesn’t have a record in it. Maybe part of it got lost on the way?</p><a class="button" href="/">See what Spindle is</a></div>
   </div>
 </main>
-<noscript><p style="padding:8rem 2rem">This page needs JavaScript, because the record is in the link itself.</p></noscript>
+<noscript><p style="padding:8rem 2rem">This page needs JavaScript, because only your browser can open the record.</p></noscript>
 <script type="module" src="record.js"></script>
 </body>
 </html>

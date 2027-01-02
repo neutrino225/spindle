@@ -89,7 +89,7 @@ import SpindleCore
             }
         }
         m.addItem(.separator())
-        add("Send This Record…", #selector(send)); m.items.last!.toolTip = "Opens a page where you can write a note and copy a link. The note is only in the link."
+        add("Send This Record…", #selector(send)); m.items.last!.toolTip = "Opens a page where you can write a note and copy a link. Only people with the link can read it."
         if song.track == nil { m.items.last!.action = nil }
         if !post.shelf.all.isEmpty {
             let i = m.addItem(withTitle: "Records for You", action: nil, keyEquivalent: ""), all = NSMenu(), n = post.shelf.all.filter(\.isNew).count; i.submenu = all; if n > 0 { i.badge = .init(count: n) }

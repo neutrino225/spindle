@@ -53,7 +53,7 @@ Turn on **Show Visualizer** in the menu and ten small bars move with the music a
 
 ## Send a record
 
-While a song plays, choose **Send This Record** in the menu, write a few words on the sticky note and send the link to anyone. When they open it, your note lands on the sleeve on their desktop, and it's there again each time the song plays. Without Spindle they still see your note and the cover on a web page, and can play the song in Spotify or Apple Music.
+While a song plays, choose **Send This Record** in the menu, write a few words on the sticky note and send the link to anyone. When they open it, your note lands on the sleeve on their desktop, and it's there again each time the song plays. Without Spindle they still see your note and the cover on a web page, and can play the song in Spotify or Apple Music. The note is locked in your browser before it is stored, and only the link can unlock it.
 
 Records you're sent are kept under **Records for You** until you throw them away. If one arrives while something else is playing, it waits there and doesn't interrupt.
 
