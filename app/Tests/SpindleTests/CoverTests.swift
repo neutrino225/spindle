@@ -53,12 +53,16 @@ actor SlowSource: ArtworkSource {
         keeper.follow(s("a")); await source.answer("a", nil); await settle(); XCTAssertNil(keeper.art)
         keeper.retry(); await source.answer("a", png(20, 20)); await settle(); XCTAssertEqual(keeper.art?.width, 20)
     }
-    func testBurstOfRedrawsRunsAtMostTwiceAndEndsOnTheLatest() async {
-        var latest = 0, drawn: [(Int, Parts)] = []
-        let r = Redrawer { parts, _ in let v = latest; try? await Task.sleep(for: .milliseconds(30)); drawn.append((v, parts)) }
-        for i in 1...10 { latest = i; r.request(i == 4 ? .pile : .display, animated: true); await settle(1) }
-        await settle(200)
-        XCTAssertLessThanOrEqual(drawn.count, 3); XCTAssertEqual(drawn.last?.0, 10); XCTAssertTrue(drawn.contains { $0.1.contains(.pile) }, "the pile request is not lost")
+    /// Each drawing lasts until the test ends it, so the speed of the computer does not matter.
+    func testRequestsDuringARedrawBecomeOneMore() async throws {
+        var latest = 0, drawn: [Int] = [], asked: [Parts] = [], finish: CheckedContinuation<Void, Never>?
+        let r = Redrawer { parts, _ in drawn.append(latest); asked.append(parts); await withCheckedContinuation { finish = $0 } }
+        func drawing() async throws -> CheckedContinuation<Void, Never> { for _ in 0..<2000 where finish == nil { await settle(5) }; defer { finish = nil }; return try XCTUnwrap(finish, "nothing is being drawn") }
+        latest = 1; r.request(.display, animated: true); let first = try await drawing()
+        for i in 2...10 { latest = i; r.request(i == 4 ? .pile : .display, animated: true); await Task.yield() }
+        XCTAssertEqual(drawn, [1], "one at a time"); first.resume(); let second = try await drawing()
+        latest = 11; r.request(.cover, animated: true); second.resume(); try await drawing().resume()
+        XCTAssertEqual(drawn, [1, 10, 11]); XCTAssertEqual(asked, [.display, [.display, .pile], .cover], "the pile request is not lost")
     }
     func testAccessTracksRefusalAndLaterGrant() {
         var a = Access(); XCTAssertFalse(a.note(.spotify, allowed: true)); XCTAssertFalse(a.note(.spotify, allowed: false)); XCTAssertEqual(a.denied, [.spotify])
