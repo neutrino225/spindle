@@ -8,8 +8,6 @@ Every version, newest first. Download any version from [Releases](https://github
 
 - **Send a record:** pick the song that's playing, write a few words on a sticky note and send the link to anyone. Your note lands on the sleeve on their desktop, and it's there again each time the song plays.
 - **Private by design:** the note is only in the link you send. We never see it or keep it.
-- **Needle Drop Sound is on from the start:** you can still switch it off in the menu.
-- **A menu that waits for you, on Windows:** it stays open while you switch things on and off, so you can change more than one.
 
 ## 1.5.0, 31 December 2026
 
