@@ -37,5 +37,11 @@ void Updates::look() {
     last = world.now(); world.wake(day, [this] { look(); });
     world.ask([this, asked = turns](std::optional<std::string> answer) { if (asked == turns && answer) set(read(mine, *answer)); });      // offline: what was known still holds, and tomorrow is soon enough
 }
+void Updates::check(std::function<void(Answer)> done) {
+    world.ask([this, done = std::move(done)](std::optional<std::string> answer) {
+        auto r = answer ? Json::read(*answer) : std::nullopt; std::string tag = r ? r->word("tag_name") : ""; if (tag.empty() || tag[0] != 'v' || !numbers(tag.substr(1))) { done(Answer::none); return; }
+        set(read(mine, *answer)); done(found ? Answer::newer : Answer::current);
+    });
+}
 void Updates::resumed() { if (on && last) world.wake(std::max(soon, *last + day - world.now()), [this] { look(); }); }
 }

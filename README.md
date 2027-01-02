@@ -59,7 +59,9 @@ Records you're sent are kept under **Records for You** until you throw them away
 
 ## Updating
 
-When a new version is out, the record icon gets a dot and the menu offers it. One click downloads it from GitHub, checks it and opens it again. **Install Updates Automatically** does the same by itself once the music stops. On a Mac, macOS may ask you to allow Spotify or Apple Music again afterwards.
+Choose **Check for Updates** in the menu to look right away. Spindle tells you if you're up to date. If there's a new version, it downloads it from GitHub, checks the file and installs it when you press *Update*.
+
+Spindle also looks by itself about once a day. When a new version is out, the record icon gets a dot and the menu offers it. With **Install Updates Automatically** on, it goes in by itself once the music stops. On a Mac, macOS may ask you to allow Spotify or Apple Music again afterwards.
 
 ## Easy on your battery
 

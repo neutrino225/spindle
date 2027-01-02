@@ -29,9 +29,12 @@ public:
         std::function<void(std::function<void(std::optional<std::string>)>)> ask;      // GitHub's answer, or nothing
     };
     Updates(World w, std::string mine) : world(std::move(w)), mine(std::move(mine)) {}
-    /// Switched off, it asks nothing at all and forgets what it knew.
+    /// Whether it looks by itself. Switched off, it forgets what it knew and only asks when told to.
     void turn(bool on);
     bool isOn() const { return on; }
+    enum class Answer { newer, current, none };
+    /// Asks right now, because someone wants to know.
+    void check(std::function<void(Answer)> done);
     /// The computer was asleep, so a day may have gone by.
     void resumed();
     /// The newer version, such as "1.2.0".

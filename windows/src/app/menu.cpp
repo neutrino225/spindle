@@ -40,7 +40,7 @@ void Menu::open(MenuState s, const RECT& icon) {
         if (state.isChecked(r)) SendMessageW(c, BM_SETCHECK, BST_CHECKED, 0);
         SetWindowSubclass(c, rowProc, UINT_PTR(n), DWORD_PTR(this)); rows.push_back(c);
         if (r.item == Item::send || r.item == Item::discard || r.item == Item::lyrics || r.item == Item::needle || r.item == Item::bars || r.item == Item::checking || r.item == Item::automatic) if (HWND tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr)) {
-            static wchar_t words[] = L"Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length.", version[] = L"Asks GitHub about once a day if there is a new version. It is told nothing about you or your music.",
+            static wchar_t words[] = L"Looks up each song on lrclib.net, a free library of lyrics. It is sent the song's title, artist, album and length.", version[] = L"Looks for a new version now, and opens the installer if there is one. Spindle also looks about once a day. GitHub is told nothing about you or your music.",
                 sound[] = L"Bars on the display that move with the music while the record turns. Spindle listens to Spotify or Apple Music, or on older versions of Windows to whatever the PC is playing. The sound is never kept or sent.",
                 crackle[] = L"A soft crackle when the needle lands. Click the needle on your desktop to play or pause.",
                 sending[] = L"Opens a page where you can write a note and copy a link. Only people with the link can read it.", away[] = L"Throw this record and its note away",
@@ -52,13 +52,13 @@ void Menu::open(MenuState s, const RECT& icon) {
     Rect at = placeMenu({int(icon.left), int(icon.top), int(icon.right), int(icon.bottom)}, {int(i.rcWork.left), int(i.rcWork.top), int(i.rcWork.right), int(i.rcWork.bottom)}, w, h, int(8 * scale));
     SetWindowPos(hwnd, HWND_TOPMOST, at.x0, at.y0, w, h, SWP_SHOWWINDOW); SetForegroundWindow(hwnd); SetFocus(hwnd);
 }
-std::wstring Menu::spoken(const MenuState& s, const MenuRow& r) { return wide(s.label(r) + (r.item == Item::lyrics ? ". " + s.lyricsNote() : "")); }
+std::wstring Menu::spoken(const MenuState& s, const MenuRow& r) { MenuState q; if (r.item == Item::checking) { q.check = s.check; q.update = s.update; return wide(q.label(r)); } return wide(s.label(r) + (r.item == Item::lyrics ? ". " + s.lyricsNote() : "")); }      // the percentage would be read out over and over
 void Menu::refresh(const std::function<void(MenuState&)>& read) {
     if (!hwnd || state.listing) return;
     read(state);
-    for (size_t k = 0; k < rows.size(); k++) if (const MenuRow& r = layout->rows[k]; isSwitch(r.item) || r.item == Item::update) {
+    for (size_t k = 0; k < rows.size(); k++) if (const MenuRow& r = layout->rows[k]; staysOpen(r.item)) {
         EnableWindow(rows[k], !state.isOff(r)); if (isSwitch(r.item)) SendMessageW(rows[k], BM_SETCHECK, state.isChecked(r) ? BST_CHECKED : BST_UNCHECKED, 0);
-        if (r.item == Item::lyrics) SetWindowTextW(rows[k], spoken(state, r).c_str());
+        if (std::wstring now = spoken(state, r), was(200, 0); r.item != Item::room) { was.resize(size_t(GetWindowTextW(rows[k], was.data(), 200))); if (was != now) SetWindowTextW(rows[k], now.c_str()); }
     }
     redraw();
 }
@@ -77,7 +77,7 @@ void Menu::pick(int i) {
         for (size_t k = 0; k < rows.size(); k++) if (layout->rows[k].item == Item::room) SendMessageW(rows[k], BM_SETCHECK, layout->rows[k].index == r.index, 0);
         state.room = r.index; redraw(); onPick(r.item, r.index); return;
     }
-    if (!isSwitch(r.item)) close();
+    if (!staysOpen(r.item)) close();
     onPick(r.item, r.index);
 }
 

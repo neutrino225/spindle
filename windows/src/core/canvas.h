@@ -31,9 +31,11 @@ struct Theme {
     static Theme make(bool dark, Colour accent);
 };
 
-enum class Item { update, song, room, send, records, back, record, discard, older, battery, lyrics, needle, bars, login, checking, automatic, visible, quit };
+enum class Item { update, song, room, send, records, back, record, discard, older, battery, lyrics, needle, bars, login, automatic, checking, visible, quit };
 /// Something to switch on or off. The menu stays open for these, so you can change more than one.
 bool isSwitch(Item i);
+/// The menu also stays open while it looks for a newer version, to say what it found.
+bool staysOpen(Item i);
 struct MenuRow { Item item; int index; RectF box; };      // in 96 dpi units
 struct MenuLayout {
     static constexpr float width = 296;
@@ -49,16 +51,17 @@ struct MenuLayout {
 struct MenuState {
     std::optional<Track> track; Picture cover;
     std::vector<Room> rooms; std::vector<Picture> pictures; int room = 0;
-    bool battery = false, lyrics = false, needle = false, bars = false, missing = false, login = false, checking = true, automatic = false, shown = true;      // missing: this song has no timed words
+    bool battery = false, lyrics = false, needle = false, bars = false, missing = false, login = false, automatic = false, shown = true;      // missing: this song has no timed words
     std::string update;       // the newer version, if there is one
     bool updating = false, installs = false, offersAutomatic = false;       // installs: picking it updates right here, not on a web page
+    enum class Check { idle, asking, current, failed, fetching, placing, open } check = Check::idle; int percent = -1;       // what came of Check for Updates
     int hot = -1, down = -1; bool keys = false;       // keys: show where the keyboard is
     std::vector<Shelf::Kept> records; bool listing = false; int first = 0, fresh = 0;      // on the page with records, `first` is the one at its top
     std::string title() const, artist() const;
     const Shelf::Kept& kept(const MenuRow& r) const { return records[size_t(first + r.index)]; }
     std::string about(const Record& r) const;
-    /// Shown but not for picking. What hangs on looking for updates stays in its place, so no row moves under the mouse.
-    bool isOff(const MenuRow& r) const { return (r.item == Item::send && !track) || (!checking && (r.item == Item::automatic || r.item == Item::update)); }
+    /// Shown but not for picking.
+    bool isOff(const MenuRow& r) const { return r.item == Item::send && !track; }
     std::string label(const MenuRow& r) const;
     std::string lyricsNote() const;
     bool isChecked(const MenuRow& r) const;

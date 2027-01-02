@@ -45,7 +45,7 @@ public:
         media.onPoint = [this](Player who, const std::optional<PlayPoint>& p) { if (!playing.current || playing.current->player != who) return; if (p) desktop->lyrics.moved(*p); else desktop->lyrics.follow(playing.current); };
         menu.onPick = [this](Item i, int n) { picked(i, n); }; media.onState = [this](const PlayerState& s) { playing.apply(s); desktop->music(*playing.current); desktop->retryCover(); updateQuietly(); };
         updates.onChange = [this] { note("newer version: %s", updates.available().value_or("none").c_str()); icon(NIM_MODIFY); updateQuietly(); };
-        later(20000, [support] { tidyUpdate(support); }); home = support;
+        home = support; later(20000, [this] { tidy(); });
         icon(NIM_ADD); desktop->show(); media.start(); updates.turn(setting(L"CheckForUpdates", L"1") != L"0");
         if (auto r = Record::link(link)) later(3000, [this, r = *r] { receive(r); });       // find out first if music is playing
 
@@ -57,21 +57,39 @@ private:
 
     std::vector<Shelf::Kept> listed; int page = 0;       // what the open menu shows
     std::string home, tried; bool updating = false;
-    static bool installsItself() { return setting(L"InstallUpdates") == L"1"; }
-    bool canUpdate() const { auto& f = updates.release(); return f && !f->sha256.empty() && f->size && canReplaceItself(); }
+    using Check = MenuState::Check; Check look = Check::idle; int percent = -1; ULONGLONG answeredAt = 0;      // what the Check for Updates row says
+    bool installsItself() const { return updates.isOn() && setting(L"InstallUpdates") == L"1"; }
+    /// With a checksum the setup can be fetched and opened from here. Without a window it may only replace the Spindle it once installed.
+    bool canUpdate(bool asked) const { auto& f = updates.release(); return f && !f->sha256.empty() && f->size && (asked || canReplaceItself()); }
+    void say(Check c, int p = -1) { look = c; percent = p; answeredAt = GetTickCount64(); menu.refresh([this](MenuState& s) { switches(s); }); }
+    /// The button: looks now, says what it found, and opens the installer if there is something newer.
+    void check() {
+        if (updating) { if (look == Check::open) showSetup(); return; }
+        if (look == Check::asking) return;
+        say(Check::asking); updates.check([this](Updates::Answer a) {
+            note("asked for updates: %s", a == Updates::Answer::newer ? "a newer one" : a == Updates::Answer::current ? "up to date" : "no answer");
+            if (a == Updates::Answer::newer) update(true); else say(a == Updates::Answer::current ? Check::current : Check::failed);
+        });
+    }
     /// Once for each version, and never in the middle of a song.
     void updateQuietly() {
-        if (!installsItself() || updating || (playing.current && playing.current->playing) || !canUpdate() || updates.release()->version == tried || setting(L"LastUpdate") == wide(updates.release()->version)) return;      // the setup has had its turn, so it would only go round in circles
+        if (!installsItself() || updating || look == Check::asking || (playing.current && playing.current->playing) || !canUpdate(false) || updates.release()->version == tried || setting(L"LastUpdate") == wide(updates.release()->version)) return;      // the setup has had its turn, so it would only go round in circles
         tried = updates.release()->version; update(false);
     }
     void update(bool asked) {
-        if (updating || !updates.release()) return;
-        std::string page = Updates::page(updates.release()->version); if (!canUpdate()) { if (asked) visit(page); return; }
-        updating = true; installUpdate(*updates.release(), home, [this, asked, page](const std::string& e) {
-            updating = false; if (!asked) return;
+        if (updating) { if (look == Check::open) showSetup(); return; }
+        if (!updates.release()) { say(Check::idle); return; }
+        std::string page = Updates::page(updates.release()->version); if (!canUpdate(asked)) { if (asked) { say(Check::idle); menu.close(); visit(page); } return; }
+        updating = true; say(Check::fetching, 0); UpdateNews n;
+        n.percent = [this](int p) { if (look == Check::fetching) say(Check::fetching, p); }; n.opened = [this, asked] { say(asked ? Check::open : Check::placing); };
+        n.over = [this, asked, page](const std::string& e) {
+            updating = false; say(Check::idle); if (!asked || e.empty()) return;
             if (MessageBoxW(nullptr, wide(e + "\n\nOpen the download page instead?").c_str(), L"Spindle couldn’t update itself", MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND) == IDYES) visit(page);
-        });
+        };
+        installUpdate(*updates.release(), home, !asked, std::move(n));
     }
+    /// The setup that brought this version may still be open, with its last button not pressed yet.
+    void tidy() { if (updating || !tidyUpdate(home)) later(60000, [this] { tidy(); }, 10000); }
     LyricsFollower::World world() {
         LyricsFollower::World w; w.now = seconds; w.sleep = [this] { cancel(alarm); }; w.quiet = [this] { media.quiet(); };
         w.wake = [this](double s, std::function<void()> f) { cancel(alarm); alarm = later(std::max(1, int(s * 1000)), [this, f = std::move(f)] { alarm = 0; f(); }, 40); };
@@ -108,10 +126,11 @@ private:
         if (menu.justClosed()) return;
         showMenu(-1);
     }
-    void switches(MenuState& s) { s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.lyrics = desktop->showLyrics(); s.bars = desktop->showBars(); s.needle = desktop->needleSound(); s.automatic = installsItself(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); }
+    void switches(MenuState& s) { s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.lyrics = desktop->showLyrics(); s.bars = desktop->showBars(); s.needle = desktop->needleSound(); s.automatic = installsItself(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.check = look; s.percent = percent; s.updating = updating; s.update = updates.available().value_or(""); }
     /// The menu, or from `first` on the records people sent.
     void showMenu(int first) {
-        MenuState s; s.records = post_.shelf().all; s.fresh = post_.shelf().fresh(); s.listing = first >= 0 && !s.records.empty(); s.first = s.listing && first < int(s.records.size()) ? first : 0; listed = s.records; page = s.first; s.track = desktop->track(); s.cover = desktop->cover(); if (!s.listing) s.rooms = desktop->rooms; switches(s); s.shown = desktop->shown(); s.updating = updating; s.installs = canUpdate(); s.offersAutomatic = canReplaceItself(); s.update = updates.available().value_or("");
+        if ((look == Check::current || look == Check::failed) && GetTickCount64() - answeredAt > 60000) look = Check::idle;      // old news
+        MenuState s; s.records = post_.shelf().all; s.fresh = post_.shelf().fresh(); s.listing = first >= 0 && !s.records.empty(); s.first = s.listing && first < int(s.records.size()) ? first : 0; listed = s.records; page = s.first; s.track = desktop->track(); s.cover = desktop->cover(); if (!s.listing) s.rooms = desktop->rooms; switches(s); s.shown = desktop->shown(); s.installs = canUpdate(true); s.offersAutomatic = canReplaceItself();
         for (size_t i = 0; i < s.rooms.size(); i++) { s.pictures.push_back(readPicture(s.rooms[i].folder + "/room.jpg", 480)); if (s.rooms[i].id == desktop->room) s.room = int(i); }
         NOTIFYICONIDENTIFIER id{}; id.cbSize = sizeof id; id.hWnd = mainWindow; id.uID = 1; RECT r;
         if (FAILED(Shell_NotifyIconGetRect(&id, &r))) { POINT p; GetCursorPos(&p); r = {p.x, p.y, p.x + 1, p.y + 1}; }
@@ -132,8 +151,10 @@ private:
         case Item::needle: desktop->setNeedleSound(!desktop->needleSound()); break;
         case Item::login: setOpensAtLogin(!opensAtLogin()); break;
         case Item::update: update(true); break;
-        case Item::automatic: setSetting(L"InstallUpdates", installsItself() ? L"0" : L"1"); updateQuietly(); break;
-        case Item::checking: setSetting(L"CheckForUpdates", updates.isOn() ? L"0" : L"1"); updates.turn(!updates.isOn()); break;
+        case Item::automatic: {      // needs the daily look, so it switches that on for anyone who once turned it off
+            bool on = !installsItself(); setSetting(L"InstallUpdates", on ? L"1" : L"0"); if (on && !updates.isOn()) { setSetting(L"CheckForUpdates", L"1"); updates.turn(true); }
+            updateQuietly(); break; }
+        case Item::checking: check(); break;
         case Item::visible: desktop->shown() ? desktop->hide() : desktop->show(); break;
         case Item::quit: PostQuitMessage(0); break;
         default: break;

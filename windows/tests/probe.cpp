@@ -42,7 +42,7 @@ int wmain(int n, wchar_t** v) {
     }
     if (what == L"motion") return !SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, reinterpret_cast<void*>(INT_PTR(1)), SPIF_SENDCHANGE);
     if (what == L"send" && n > 5) {
-        bool button = !lstrcmpW(v[2], L"button"); HWND w = FindWindowW(button ? L"SpindleSetup" : v[2], nullptr); if (w && button) w = FindWindowExW(w, nullptr, L"BUTTON", nullptr);
+        bool button = !lstrcmpW(v[2], L"button"); HWND w = !lstrcmpW(v[2], L"problem") ? FindWindowW(L"#32770", L"Spindle couldn’t update itself") : FindWindowW(button ? L"SpindleSetup" : v[2], nullptr); if (w && button) w = FindWindowExW(w, nullptr, L"BUTTON", nullptr);
         return !w || !PostMessageW(w, UINT(wcstoul(v[3], nullptr, 0)), WPARAM(wcstoul(v[4], nullptr, 0)), LPARAM(wcstoul(v[5], nullptr, 0)));
     }
     if (what == L"screen" && n > 2) {
@@ -57,7 +57,7 @@ int wmain(int n, wchar_t** v) {
         bool ok = s.cover && s.rooms.size() == 3;
         for (bool dark : {false, true}) for (bool empty : {false, true}) for (bool newer : {false, true}) {
             MenuState t = s; if (empty) { t.track.reset(); t.lyrics = t.missing = true; } else if (!newer) t.hot = 4;
-            if (newer) t.update = "1.2.0";
+            if (newer) { t.update = "1.2.0"; t.installs = true; t.updating = !empty; t.check = empty ? MenuState::Check::failed : MenuState::Check::fetching; t.percent = 45; } else if (empty) t.check = MenuState::Check::current;
             if (!empty) { t.records = {{*Record::read("t=x"), true}, {*Record::read("t=y"), true}}; t.fresh = 2; }
             MenuLayout l(int(s.rooms.size()), newer, true, !empty);
             ok &= savePicture(paintMenu(l, t, Theme::make(dark, dark ? Colour{0.30f, 0.76f, 1} : Colour{0, 0.40f, 0.75f}), 2), out + "/menu-" + (dark ? "dark" : "light") + (empty ? "-empty" : "") + (newer ? "-update" : "") + ".png");

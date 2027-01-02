@@ -12,10 +12,12 @@ public enum UpdateInstaller {
         let p = app.path, f = FileManager.default
         return app.pathExtension == "app" && !p.contains("/AppTranslocation/") && f.isWritableFile(atPath: p) && f.isWritableFile(atPath: app.deletingLastPathComponent().path)
     }
-    public static func install(_ new: Updates.Found, over app: URL, anyNetwork: Bool, from file: URL? = nil) async throws {
+    /// How much of the download is here, from 0 to 1. Nothing once all of it is, and the new one is being put in place.
+    public typealias Progress = @Sendable (Double?) -> Void
+    public static func install(_ new: Updates.Found, over app: URL, anyNetwork: Bool, from file: URL? = nil, progress: @escaping Progress = { _ in }) async throws {
         guard let sum = new.sha256 else { throw Problem(words: "GitHub didn’t say how to check the download.") }
         let f = FileManager.default, desk = try f.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true); defer { try? f.removeItem(at: desk) }
-        let image = desk.appendingPathComponent("Spindle.dmg"); try await download(file ?? new.file, to: image, anyNetwork: anyNetwork)
+        let image = desk.appendingPathComponent("Spindle.dmg"); try await download(file ?? new.file, to: image, anyNetwork: anyNetwork, progress: progress); try Task.checkCancellation(); progress(nil)
         guard try digest(of: image) == sum else { throw Problem(words: "The download was damaged.") }
         let mine = Bundle(url: app)?.bundleIdentifier
         try await Task.detached {
@@ -35,10 +37,15 @@ public enum UpdateInstaller {
         p.arguments = ["-c", "while /bin/kill -0 \"$0\" 2>/dev/null; do /bin/sleep 0.2; done; exec /usr/bin/open \"$1\"", String(ProcessInfo.processInfo.processIdentifier), app.path]; try? p.run()
     }
 
-    private static func download(_ from: URL, to: URL, anyNetwork: Bool) async throws {
+    /// Passes on how far a download is, in steps of a hundredth.
+    private final class Watch: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        let tell: Progress; private var eye: NSKeyValueObservation?, last = 0; init(_ t: @escaping Progress) { tell = t }
+        func urlSession(_: URLSession, didCreateTask t: URLSessionTask) { eye = t.progress.observe(\.fractionCompleted) { [weak self] p, _ in guard let self else { return }; let n = Int(p.fractionCompleted * 100); if n > last { last = n; tell(Double(n) / 100) } } }
+    }
+    private static func download(_ from: URL, to: URL, anyNetwork: Bool, progress: @escaping Progress) async throws {
         let c = URLSessionConfiguration.ephemeral; c.urlCache = nil; c.httpCookieStorage = nil; c.timeoutIntervalForRequest = 30; c.allowsExpensiveNetworkAccess = anyNetwork; c.allowsConstrainedNetworkAccess = anyNetwork
         let s = URLSession(configuration: c); defer { s.finishTasksAndInvalidate() }
-        guard let (part, a) = try? await s.download(from: from), (a as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { throw Problem(words: "The download didn’t arrive.") }
+        guard let (part, a) = try? await s.download(from: from, delegate: Watch(progress)), (a as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { throw Problem(words: "The download didn’t arrive.") }
         try FileManager.default.moveItem(at: part, to: to)
     }
     static func digest(of file: URL) throws -> String {

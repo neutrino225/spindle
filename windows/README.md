@@ -16,7 +16,7 @@ Needs MinGW-w64 on Linux or a Mac, or Docker, which fetches it the first time. T
 ## Use
 
 Open `Spindle-Setup.exe` and press *Install*. It needs no administrator and goes into your own account. To update, open a newer one; to remove it, use *Settings > Apps*. The record icon by the clock has the rooms and the settings. The menu and the installer follow Windows between light and dark.
-About once a day the app asks GitHub if there is a newer version. If so, the icon gets a dot and the menu a row that opens the download page; nothing is downloaded by itself. *Check for Updates* in the menu turns this off. For Windows 10 (1809 or later) and 11, 64-bit.
+*Check for Updates* in the menu asks GitHub for a newer version right away. If there is one, it downloads the new setup, checks it and opens it. The app also asks about once a day by itself and then only puts a dot on the icon and a row in the menu. It installs nothing unasked unless *Install Updates Automatically* is on. For Windows 10 (1809 or later) and 11, 64-bit.
 The app is not signed, so Windows asks before opening it the first time: *More info*, then *Run anyway*.
 
 ## How it works

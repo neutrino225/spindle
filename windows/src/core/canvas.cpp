@@ -61,8 +61,8 @@ MenuLayout::MenuLayout(int n, bool update, bool automatic, bool records) {
         y += 2 + ((n + 2) / 3) * (h + gap);
     }
     line(); row(Item::send); if (records) row(Item::records);
-    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::needle); row(Item::bars); row(Item::login); row(Item::checking); if (automatic) row(Item::automatic);
-    line(); row(Item::visible); row(Item::quit); height = y + 4;
+    line(); row(Item::battery); row(Item::lyrics, 50); row(Item::needle); row(Item::bars); row(Item::login); if (automatic) row(Item::automatic);
+    line(); row(Item::checking); row(Item::visible); row(Item::quit); height = y + 4;
 }
 MenuLayout MenuLayout::page(int n, bool more) {
     MenuLayout l(0); l.rows.clear(); l.lines.clear(); float y = 4; auto line = [&] { l.lines.push_back(y + 4); y += 9; };
@@ -85,7 +85,8 @@ int MenuLayout::move(int from, Key k) const {
     return stops[(first + std::max(to, -1) + n) % n];
 }
 
-bool isSwitch(Item i) { return i == Item::battery || i == Item::lyrics || i == Item::needle || i == Item::bars || i == Item::login || i == Item::checking || i == Item::automatic; }
+bool isSwitch(Item i) { return i == Item::battery || i == Item::lyrics || i == Item::needle || i == Item::bars || i == Item::login || i == Item::automatic; }
+bool staysOpen(Item i) { return isSwitch(i) || i == Item::checking || i == Item::update; }
 std::string MenuState::title() const { return !track ? "Nothing playing" : track->title.empty() ? track->album : track->title; }
 std::string MenuState::artist() const { return track ? track->artist : "Try Spotify or Apple Music"; }
 std::string MenuState::label(const MenuRow& r) const {
@@ -103,7 +104,15 @@ std::string MenuState::label(const MenuRow& r) const {
     case Item::needle: return "Needle Drop Sound";
     case Item::bars: return "Show Visualizer";
     case Item::login: return "Open at Login";
-    case Item::checking: return "Check for Updates";
+    case Item::checking: switch (check) {
+        case Check::asking: return "Checking for Updates…";
+        case Check::current: return "Spindle Is Up to Date";
+        case Check::failed: return "Couldn’t Check, Try Again";
+        case Check::fetching: return "Downloading Spindle " + update + "…" + (percent < 0 ? "" : " " + std::to_string(percent) + "%");
+        case Check::placing: return "Installing Spindle " + update + "…";
+        case Check::open: return "Show the Installer";
+        default: return "Check for Updates";
+    }
     case Item::automatic: return "Install Updates Automatically";
     case Item::visible: return shown ? "Hide Spindle" : "Show Spindle";
     default: return "Quit Spindle";
@@ -112,7 +121,7 @@ std::string MenuState::label(const MenuRow& r) const {
 
 std::string MenuState::about(const Record& r) const { return r.artist + (r.artist.empty() || r.from.empty() ? "" : ", ") + (r.from.empty() ? "" : "from " + r.from); }
 std::string MenuState::lyricsNote() const { return missing ? "No timed lyrics found for this song" : "Looks up each song on lrclib.net"; }
-bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::needle ? needle : r.item == Item::bars ? bars : r.item == Item::login ? login : r.item == Item::automatic ? automatic : r.item == Item::checking && checking; }
+bool MenuState::isChecked(const MenuRow& r) const { return r.item == Item::room ? r.index == room : r.item == Item::battery ? battery : r.item == Item::lyrics ? lyrics : r.item == Item::needle ? needle : r.item == Item::bars ? bars : r.item == Item::login ? login : r.item == Item::automatic && automatic; }
 
 Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k, const Text& text) {
     Image im(int(std::lround(MenuLayout::width * k)), int(std::lround(l.height * k))); Canvas c(im); c.fill(t.back);

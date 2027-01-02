@@ -32,6 +32,15 @@ final class UpdateInstallerTests: XCTestCase {
         await refuses(try image("1.1.0", id: "someone.else"), "1.1.0", "another app"); await refuses(try image("1.1.0", spoil: true), "1.1.0", "changed after signing")
         await refuses(desk.appendingPathComponent("missing.dmg"), "1.1.0", sum: String(repeating: "0", count: 64), "no download"); let junk = desk.appendingPathComponent("junk.dmg"); try Data("<html>".utf8).write(to: junk); await refuses(junk, "1.1.0", "not a disk image")
     }
+    /// Over http from this computer, sent on to another address as GitHub does: says how far it is, and a cancelled one leaves everything as it was.
+    func testSaysHowFarItIs() async throws {
+        let f = try image("1.1.0"); let port = Int.random(in: 20000...40000), web = Process(); web.executableURL = URL(fileURLWithPath: "/usr/bin/python3"); web.arguments = ["-I", "-c", "import sys,time,http.server as h\nb=open(sys.argv[2],'rb').read()\nclass H(h.BaseHTTPRequestHandler):\n  def do_GET(s):\n    if s.path=='/Spindle.dmg': s.send_response(302);s.send_header('Location','/file');s.send_header('Content-Length','0');s.end_headers();return\n    s.send_response(200);s.send_header('Content-Length',str(len(b)));s.end_headers();n=len(b)//8+1\n    for i in range(0,len(b),n): s.wfile.write(b[i:i+n]);s.wfile.flush();time.sleep(.1)\n  def log_message(*a): pass\nh.HTTPServer(('127.0.0.1',int(sys.argv[1])),H).serve_forever()", String(port), f.path]; web.standardError = FileHandle.nullDevice
+        try web.run(); defer { web.terminate() }; let at = URL(string: "http://127.0.0.1:\(port)/Spindle.dmg")!; for _ in 0..<50 { if (try? await URLSession.shared.data(from: at)) != nil { break }; try await Task.sleep(for: .milliseconds(100)) }
+        let new = Updates.Found(version: "1.1.0", size: 0, sha256: try UpdateInstaller.digest(of: f)), app = app!
+        let cut = Task { try await UpdateInstaller.install(new, over: app, anyNetwork: true, from: at) }; try await Task.sleep(for: .milliseconds(250)); cut.cancel(); let r = await cut.result; XCTAssertThrowsError(try r.get()); XCTAssertEqual(version, "1.0.0")
+        final class Heard: @unchecked Sendable { let l = NSLock(); var all: [Double?] = []; func add(_ p: Double?) { l.withLock { all.append(p) } } }; let h = Heard()
+        try await UpdateInstaller.install(new, over: app, anyNetwork: true, from: at) { h.add($0) }; XCTAssertEqual(version, "1.1.0"); let some = h.all.compactMap { $0 }; XCTAssertGreaterThan(some.count, 3, "\(h.all)"); XCTAssertEqual(some, some.sorted()); XCTAssertEqual(h.all.last, .some(nil))
+    }
     func testKnowsWhereItCannotBeReplaced() {
         XCTAssertFalse(UpdateInstaller.canReplace(URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/1/d/Spindle.app"))); XCTAssertFalse(UpdateInstaller.canReplace(URL(fileURLWithPath: "/System/Applications/Music.app"))); XCTAssertFalse(UpdateInstaller.canReplace(app.deletingLastPathComponent()))
     }

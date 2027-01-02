@@ -11,7 +11,7 @@ import Foundation
         public var file: URL { URL(string: "https://github.com/neutrino225/spindle/releases/download/v\(version)/Spindle.dmg")! }
     }
     public var onChange: (() -> Void)?
-    /// Switched off, it asks nothing at all.
+    /// Whether it looks by itself. Switched off, it only asks when told to.
     public var isOn: Bool { didSet { if isOn != oldValue { isOn ? start() : stop() } } }
     private let version: String, fetch: @Sendable () async -> Data?, wait: Duration
     private var first: Task<Void, Never>?, daily: NSBackgroundActivityScheduler?
@@ -30,6 +30,12 @@ import Foundation
     func look() async {
         guard isOn, let d = await fetch(), isOn else { return }      // offline: try again tomorrow
         found = Self.found(after: version, in: d)
+    }
+    public enum Answer: Equatable, Sendable { case newer(Found), current, none }
+    /// Asks right now, because someone wants to know.
+    public func check() async -> Answer {
+        guard let d = await fetch(), let r = try? JSONDecoder().decode(Release.self, from: d), r.tag_name.hasPrefix("v"), Self.numbers(String(r.tag_name.dropFirst())) != nil else { return .none }
+        found = Self.found(after: version, in: d); return found.map { .newer($0) } ?? .current
     }
     private struct UncheckedDone: @unchecked Sendable { let call: NSBackgroundActivityScheduler.CompletionHandler; init(_ c: @escaping NSBackgroundActivityScheduler.CompletionHandler) { call = c } }
 

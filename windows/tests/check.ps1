@@ -108,19 +108,28 @@ try {
 
     '--- a newer version'
     Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -match 'Spindle\.exe$' } | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }      # beside the clock, not behind the arrow
-    Set-Content $latest '99.0.0'; $n = Lines; $k = Looks; Menu-Up 4 '11-menu-checking'; Start-Sleep 14; Expect 'switched off, it does not look' { (Looks) -eq $k -and (Get-ItemProperty 'HKCU:\Software\Spindle').CheckForUpdates -eq '0' } 0
-    Menu-Up 4 '12-menu-not-checking'; Expect 'switched on again, it looks soon' { (Looks) -eq $k + 1 } 20; Expect 'and says there is a newer version' { Logged 'newer version: 99.0.0' $n } 3
+    $n = Lines; $k = Looks; Menu-Up 3 '11-menu-check' -Stay; Expect 'the button looks at once' { (Looks) -eq $k + 1 -and (Logged 'asked for updates: up to date' $n) } 5; Expect 'and says so in the menu, which stays open' { Menu-Open } 0; Shot '12-menu-up-to-date'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
+    Set-Content $latest 'broken'; $n = Lines; Menu-Up 3 -Stay; Expect 'without a proper answer it says that' { Logged 'asked for updates: no answer' $n } 5; Start-Sleep 1; Shot '12-menu-no-answer'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
+    $before = @(Get-Process | ForEach-Object Id); Set-Content $latest '99.0.0'; $n = Lines; Menu-Up 3; Expect 'one it cannot check is found' { Logged 'newer version: 99.0.0' $n } 5; Expect 'so it opens our own page instead' { Logged 'opened https://github.com/neutrino225/spindle/releases/tag/v99.0.0: 1' $n } 5; Start-Sleep 3
+    Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue
     Expect 'nothing appears over other windows' { -not (Get-Process Spindle).MainWindowHandle -or (Get-Process Spindle).MainWindowHandle -eq 0 } 0
     Start-Sleep 1; Shot '13-newer-tray-light'; & $probe theme dark; Start-Sleep 2; Send Spindle 0x8002 0 0x400; Start-Sleep 1; Shot '14-newer-menu-dark'; & $probe theme light; Start-Sleep 2; Shot '15-newer-menu-light'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1; Measure-App 'newer version'
-    $before = @(Get-Process | ForEach-Object Id); Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 0x28; Send SpindleMenu 0x100 0x0D; Expect 'its row opens our own page' { Logged 'opened https://github.com/neutrino225/spindle/releases/tag/v99.0.0: 1' $n }; Start-Sleep 3
+    $before = @(Get-Process | ForEach-Object Id); $n = Lines; Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 0x28; Send SpindleMenu 0x100 0x0D; Expect 'the row at the top does the same' { Logged 'opened https://github.com/neutrino225/spindle/releases/tag/v99.0.0: 1' $n }; Start-Sleep 3
     Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue
-    $n = Lines; Menu-Up 4; Expect 'switching off takes the notice away' { Logged 'newer version: none' $n } 3; Shot '16-tray-without-dot'; Menu-Up 4
+
+    '--- the button opens the installer'
+    $file = "$env:LOCALAPPDATA\Spindle\Spindle-Update.exe"; function Installer { $p = Get-Process Spindle-Update -ErrorAction SilentlyContinue; [bool]($p -and $p.MainWindowHandle -ne 0) }
+    Expect 'nothing was downloaded so far' { -not (Get-Content $looks | Select-String -SimpleMatch '/download/') } 0
+    $n = Lines; $was = (Get-Process Spindle).Id; Set-Content $latest '99.0.2'; Menu-Up 3 -Stay; Expect 'a damaged download is refused' { Logged 'update: The download was damaged.' $n } 60; Start-Sleep 1; Shot '16-damaged'; Send problem 0x111 7
+    Expect 'and Spindle stays open' { (Get-Process Spindle).Id -eq $was -and -not (Installer) -and -not (Test-Path $file) } 2
+    $n = Lines; Set-Content $latest '99.0.1'; Menu-Up 3 -Stay; Expect 'a good one opens the installer' { Installer } 60; Start-Sleep 2; Shot '17-installer'; Expect 'the menu makes way for it' { -not (Menu-Open) } 2; Expect 'and Spindle plays on until you press Update' { (Get-Process Spindle).Id -eq $was } 0
+    Send SpindleSetup 0x10; Expect 'closing it changes nothing' { -not (Installer) -and (Get-Process Spindle).Id -eq $was -and (Logged 'update: the setup was closed' $n) -and -not (Test-Path $file) } 10
+    $n = Lines; Menu-Up 3 -Stay; Expect 'it can be opened again' { Installer } 60; Start-Sleep 1; Send button 0xF5; Expect 'its button puts the new one in and opens it' { (Logged 'shown at' $n) -and (Get-Process Spindle -ErrorAction SilentlyContinue).Id -ne $was } 90; Start-Sleep 2; Shot '18-installed'
+    Send button 0xF5; Expect 'the installer closes' { -not (Get-Process Spindle-Update -ErrorAction SilentlyContinue) }; Expect 'and clears up' { -not (Test-Path $file) } 100
 
     '--- installing it by itself'
-    $n = Lines; $was = (Get-Process Spindle).Id; Set-Content $latest '99.0.2'; Start-Sleep 1; Menu-Up 4; Menu-Up 4; Expect 'the next one is found' { Logged 'newer version: 99.0.2' $n } 20
-    Start-Sleep 1; Expect 'nothing is downloaded unasked' { -not (Get-Content $looks | Select-String -SimpleMatch '/download/') } 0; Menu-Up 3 '17-menu-automatic'; Expect 'a damaged download is refused' { Logged 'update: The download was damaged.' $n } 60; Expect 'and Spindle stays open' { (Get-Process Spindle).Id -eq $was -and -not (Test-Path "$env:LOCALAPPDATA\Spindle\Spindle-Update.exe") } 2
-    $n = Lines; Set-Content $latest '99.0.1'; Menu-Up 4; Menu-Up 4; Expect 'a good one is found' { Logged 'newer version: 99.0.1' $n } 20; Set-Content $latest '1.0.0'
-    Expect 'it installs itself and opens again' { (Logged 'shown at' $n) -and (Get-Process Spindle -ErrorAction SilentlyContinue).Id -ne $was } 90; Expect 'and clears up' { -not (Test-Path "$env:LOCALAPPDATA\Spindle\Spindle-Update.exe") } 40
+    Expect 'the daily look finds it too' { Logged 'newer version: 99.0.1' $n } 20; $was = (Get-Process Spindle).Id; $k = @(Get-Content $looks | Select-String -SimpleMatch '/download/').Count; Start-Sleep 3; Expect 'nothing is downloaded unasked' { @(Get-Content $looks | Select-String -SimpleMatch '/download/').Count -eq $k } 0
+    $n = Lines; Set-Content $latest '1.0.0'; Menu-Up 4 '19-menu-automatic'; Expect 'it installs itself and opens again' { (Logged 'shown at' $n) -and (Get-Process Spindle -ErrorAction SilentlyContinue).Id -ne $was } 90; Expect 'without a window' { -not (Installer) } 0; Expect 'and clears up again' { -not (Test-Path $file) } 100
 
     '--- updating and removing'
     $n = Lines; $was = (Get-Process Spindle).Id; Set-Content "$home_\keep.txt" 'not ours'; $u = Start-Process $Setup '/S' -PassThru; $null = $u.Handle; $null = $u.WaitForExit(60000); Expect 'an update asks the open app to quit and succeeds' { $u.HasExited -and $u.ExitCode -eq 0 -and -not (Get-Process -Id $was -ErrorAction SilentlyContinue) }

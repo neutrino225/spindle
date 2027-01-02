@@ -204,7 +204,7 @@ TEST(menu_newerVersionComesFirst) {
     CHECK(l.lines[0] > l.rows[0].box.y + l.rows[0].box.h && l.lines[0] < l.rows[1].box.y);
     CHECK(l.move(-1, K::down) == 0 && l.move(0, K::down) == 2 && l.move(2, K::up) == 0 && l.move(0, K::up) == 13 && l.move(13, K::down) == 0); CHECK(l.move(2, K::left) == 4 && l.move(4, K::right) == 2 && l.move(3, K::down) == 5 && l.move(5, K::up) == 4 && l.move(0, K::left) == 0);
     MenuLayout five(5, true); CHECK(five.move(2, K::down) == 5 && five.move(5, K::up) == 2 && five.move(4, K::down) == 7 && five.move(6, K::right) == 2); MenuLayout none(0, true); CHECK(none.move(0, K::down) == 2 && none.move(2, K::up) == 0);
-    MenuState s; s.update = "1.2.0"; CHECK(s.label(l.rows[0]) == "Update to Spindle 1.2.0…"); CHECK(s.checking && s.label({Item::checking, 0, {}}) == "Check for Updates" && s.isChecked({Item::checking, 0, {}})); s.checking = false; CHECK(!s.isChecked({Item::checking, 0, {}}) && !s.isChecked(l.rows[0]) && !s.isChecked({Item::quit, 0, {}}));
+    MenuState s; s.update = "1.2.0"; CHECK(s.label(l.rows[0]) == "Update to Spindle 1.2.0…"); CHECK(s.label({Item::checking, 0, {}}) == "Check for Updates"); CHECK(!s.isChecked({Item::checking, 0, {}}) && !s.isChecked(l.rows[0]) && !s.isChecked({Item::quit, 0, {}}));
 }
 TEST(needle_canBeClickedWhereItLies) {
     for (auto room : {"dusk", "gold", "rain"}) {
@@ -223,9 +223,14 @@ TEST(needle_agreesWithThePlayer) {
 TEST(menu_offersToInstallUpdates) {
     using K = MenuLayout::Key; MenuLayout l(3, true, true), old(3, true); CHECK(l.rows.size() == old.rows.size() + 1 && l.height > old.height); std::set<int> seen; int at = -1; for (int i = 0; i < 20; i++) seen.insert(at = l.move(at, K::down)); CHECK(seen.size() == l.rows.size() - 3);      // all but the song and two of the three rooms
     MenuState s; s.update = "1.2.0"; s.installs = true; MenuRow u{Item::update, 0, {}}, a{Item::automatic, 0, {}}; CHECK(s.label(u) == "Update to Spindle 1.2.0"); s.updating = true; CHECK(s.label(u) == "Updating to Spindle 1.2.0…"); CHECK(s.label(a) == "Install Updates Automatically" && !s.isChecked(a)); s.automatic = true; CHECK(s.isChecked(a));
-    CHECK(!s.isOff(a) && !s.isOff(u)); s.checking = false; CHECK(s.isOff(a) && s.isOff(u));      // they stay in their place, but do nothing
-    for (Item i : {Item::battery, Item::lyrics, Item::needle, Item::bars, Item::login, Item::checking, Item::automatic}) CHECK(isSwitch(i));
-    for (Item i : {Item::room, Item::send, Item::records, Item::update, Item::visible, Item::quit}) CHECK(!isSwitch(i));
+    CHECK(!s.isOff(a) && !s.isOff(u)); auto top = [&](Item i) { return std::find_if(l.rows.begin(), l.rows.end(), [&](auto& r) { return r.item == i; })->box.y; }; CHECK(top(Item::login) < top(Item::automatic) && top(Item::automatic) < top(Item::checking) && top(Item::checking) < top(Item::visible));
+    for (Item i : {Item::battery, Item::lyrics, Item::needle, Item::bars, Item::login, Item::automatic}) CHECK(isSwitch(i) && staysOpen(i));
+    for (Item i : {Item::room, Item::send, Item::records, Item::update, Item::checking, Item::visible, Item::quit}) CHECK(!isSwitch(i));
+    CHECK(staysOpen(Item::checking) && staysOpen(Item::update) && !staysOpen(Item::quit) && !staysOpen(Item::visible));
+}
+TEST(menu_saysWhatCameOfTheCheck) {
+    using C = MenuState::Check; MenuState s; s.update = "1.7.0"; auto says = [&](C c, int p = -1) { s.check = c; s.percent = p; return s.label({Item::checking, 0, {}}); };
+    CHECK(says(C::asking) == "Checking for Updates…" && says(C::current) == "Spindle Is Up to Date" && says(C::failed) == "Couldn’t Check, Try Again" && says(C::fetching, 45) == "Downloading Spindle 1.7.0… 45%" && says(C::fetching) == "Downloading Spindle 1.7.0…" && says(C::placing) == "Installing Spindle 1.7.0…" && says(C::open) == "Show the Installer");
 }
 TEST(updates_sayHowToCheckTheDownload) {
     auto read = [](const std::string& digest, const char* size = "65275235") { return Updates::read("1.0.0", std::string("{\"tag_name\":\"v1.1.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Spindle-Setup.exe\",\"state\":\"uploaded\",\"size\":") + size + ",\"digest\":" + digest + "}]}"); };
@@ -270,6 +275,13 @@ TEST(updates_offAsksNothingAndOnStartsAgain) {
     p.u.turn(true); p.u.turn(true); p.run(11); CHECK(p.asks == 2 && p.u.available() == "1.2.0"); p.run(Updates::day); CHECK(p.asks == 3);
     p.slow = true; p.run(Updates::day); p.u.turn(false); p.waiting(p.answer); CHECK(!p.u.available());      // an answer that comes after switching off
     p.u.turn(true); p.waiting(p.answer); CHECK(!p.u.available());
+}
+TEST(updates_theButtonAlwaysAnswers) {
+    using A = Updates::Answer; Post p; std::vector<A> got; auto check = [&] { p.u.check([&](A a) { got.push_back(a); }); return got.empty() ? A::none : got.back(); };
+    CHECK(check() == A::newer && p.asks == 1 && p.u.available() == "1.2.0" && !p.u.isOn()); CHECK(!p.alarm);      // without the daily look, and without starting it
+    p.answer.reset(); CHECK(check() == A::none && p.u.available() == "1.2.0"); for (const char* a : {"", "<html>", "{}", "{\"tag_name\":\"latest\"}"}) { p.answer = a; CHECK(check() == A::none); }
+    p.answer = release("v1.1.0"); CHECK(check() == A::current && !p.u.available()); p.answer = release("v1.0.0"); CHECK(check() == A::current); CHECK(got.size() == 8);
+    p.u.turn(true); p.run(20); int n = p.asks; p.answer = release("v1.3.0"); CHECK(check() == A::newer && p.asks == n + 1); p.run(Updates::day - 30); CHECK(p.asks == n + 1); p.run(30); CHECK(p.asks == n + 2);      // the daily look keeps its time
 }
 TEST(updates_afterSleep) {
     Post p; p.u.turn(true); p.u.resumed(); p.run(11); CHECK(p.asks == 1); p.t += 3600; p.u.resumed(); p.run(60); CHECK(p.asks == 1);
