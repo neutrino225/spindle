@@ -42,7 +42,9 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     /// The notes that came with the song on the sleeve, the one on top first.
     private(set) var notes: [Record] = []
     private let post: Post
-    private var lands = false, noted: Track?, drawn = 0
+    private var lands: Track?, noted: Track?, drawn = 0
+    /// A note is to be seen landing on the sleeve that is there now, not on the one of the song before.
+    private var landsHere: Bool { lands != nil && lands == noted }
 
     let lyrics: LyricsFollower
     /// Off until the user asks for it, because it tells a website which songs are played.
@@ -121,23 +123,23 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
         }
         refresh(animated: true)
         if let s { covers.follow(s) }
-        if let s, s.isPlaying, let t = s.track, post.played(t) { lands = true; if t == noted { takeNotes() } }
+        if let s, s.isPlaying, let t = s.track, post.played(t) { lands = t; if t == noted { takeNotes() } }
     }
     // MARK: notes
 
     /// Finds the notes for the song on the sleeve again, after another song came on or a record was sent or thrown away.
     func takeNotes() {
-        let all = noted.map { post.shelf.notes(for: $0) } ?? []; if all == notes && !lands { return }
-        notes = Set(all.map(\.fragment)) == Set(notes.map(\.fragment)) && !lands ? notes : all; drawNotes(animated: true)
+        let all = noted.map { post.shelf.notes(for: $0) } ?? []; if all == notes && !landsHere { return }
+        notes = Set(all.map(\.fragment)) == Set(notes.map(\.fragment)) && !landsHere ? notes : all; drawNotes(animated: true)
     }
     /// Brings the next one to the front.
     private func turnNotes() { guard notes.count > 1 else { return }; notes.append(notes.removeFirst()); drawNotes(animated: true) }
     private func drawNotes(animated: Bool) {
         drawn += 1; let mine = drawn
-        guard let top = notes.first else { lands = false; for s in screens.values { s.view.note(nil, animated: animated) }; placeNeedles(); return }
+        guard let top = notes.first else { if landsHere { lands = nil }; for s in screens.values { s.view.note(nil, animated: animated) }; placeNeedles(); return }
         let seen = policy.displayAwake && screens.values.contains { $0.window.occlusionState.contains(.visible) }
-        if lands, !seen { for s in screens.values { s.view.note(nil, animated: false) }; placeNeedles(); return }        // it waits until someone can see it land
-        let landing = lands; lands = false
+        if landsHere, !seen { for s in screens.values { s.view.note(nil, animated: false) }; placeNeedles(); return }        // it waits until someone can see it land
+        let landing = landsHere; if landing { lands = nil }
         Task { [weak self] in
             if landing { try? await Task.sleep(for: .seconds(1)) }        // the sleeve comes first
             guard let self else { return }
@@ -243,7 +245,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
             s.view.update(playing: p.isPlaying, moving: p.mayMove, animated: animated && p.isVisible && p.displayAwake && !p.reduceMotion)
         }
         placeNeedles(); visualizer.follow(showBars && moves ? player : nil)
-        if lands, !notes.isEmpty, policy.displayAwake, screens.values.contains(where: { $0.window.occlusionState.contains(.visible) }) { drawNotes(animated: true) }
+        if landsHere, !notes.isEmpty, policy.displayAwake, screens.values.contains(where: { $0.window.occlusionState.contains(.visible) }) { drawNotes(animated: true) }
     }
     private func placeNeedles() {
         for s in screens.values where s.window.isVisible {

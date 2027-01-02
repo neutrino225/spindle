@@ -1,10 +1,11 @@
-**You can now drop the needle yourself.**
+**Send a record to a friend.**
 
-- **Click the needle:** click the arm on your desktop and it lifts, and Spotify or Apple Music pauses. Click it again and it lands, and the music plays on. It only takes clicks where you can see it, so your apps are never in the way.
-- **Needle Drop Sound:** turn it on in the menu to hear a soft crackle as the needle lands. It's off until you ask for it.
-- Neither does any work until the needle moves.
+- **Send a record:** while a song plays, choose Send This Record in the menu, write a few words on a sticky note and send the link to anyone. Your note lands on the sleeve on their desktop, and it's there again each time the song plays.
+- **Records for You:** records people send you are kept in the menu. If one arrives while something else is playing, it waits there.
+- **No Spindle needed to read it:** the link also opens as a web page with your note, and they can play the song in Spotify or Apple Music.
+- **Private by design:** the note is only in the link you send. We never see it or keep it.
 
-**Already have 1.4.0?** Open Spindle's menu and click the update. On a Mac, macOS may ask you to allow Spotify or Apple Music again.
+**Already have an older version?** Open Spindle's menu and click the update. On a Mac, macOS may ask you to allow Spotify or Apple Music again.
 
 **On Mac: download `Spindle.dmg` below**, open it, and drag Spindle to Applications. It needs an Apple silicon Mac with macOS 14 or later.
 

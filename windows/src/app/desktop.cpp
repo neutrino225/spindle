@@ -164,22 +164,22 @@ void Desktop::music(const PlayerState& s) {
     }
     note("music: %s, %s", s.track ? s.track->title.c_str() : "-", s.playing ? "playing" : "paused");
     look(); lyrics.follow(s); refresh(true); covers.follow(s);
-    if (s.playing && s.track && letters.played(*s.track)) { lands = true; if (s.track == noted) takeNotes(); }
+    if (s.playing && s.track && letters.played(*s.track)) { lands = s.track; if (s.track == noted) takeNotes(); }
 }
 
 // MARK: notes
 
 void Desktop::takeNotes() {
     auto all = noted ? letters.shelf().notes(*noted) : std::vector<Record>(); auto sorted = [](std::vector<Record> v) { std::vector<std::string> o; for (auto& r : v) o.push_back(r.fragment()); std::sort(o.begin(), o.end()); return o; };
-    if (!lands && sorted(all) == sorted(notes)) return;       // the same ones, perhaps in the order they were leafed through
+    if (!landsHere() && sorted(all) == sorted(notes)) return;       // the same ones, perhaps in the order they were leafed through
     notes = all; drawNotes(true);
 }
 void Desktop::turnNotes() { if (notes.size() < 2) return; std::rotate(notes.begin(), notes.begin() + 1, notes.end()); note("the next note"); drawNotes(true); }
 void Desktop::drawNotes(bool animated) {
-    int mine = ++drawn; if (notes.empty()) lands = false;
+    int mine = ++drawn; if (notes.empty() && landsHere()) lands.reset();
     if (!stage) return;
-    bool seen = sceneSeen && !asleep && !locked; if (notes.empty() || (lands && !seen)) { stage->stick(nullptr, animated && seen); placeNeedle(); return; }      // it waits until someone can see it land
-    bool landing = std::exchange(lands, false);
+    bool seen = sceneSeen && !asleep && !locked; if (notes.empty() || (landsHere() && !seen)) { stage->stick(nullptr, animated && seen); placeNeedle(); return; }      // it waits until someone can see it land
+    bool landing = landsHere(); if (landing) lands.reset();
     later(landing ? 1000 : 1, [this, mine, landing, animated] {        // the sleeve comes first
         if (mine != drawn || !stage || notes.empty()) return;
         background([this, mine, landing, animated, s = stage, r = notes[0], older = int(notes.size()) - 1, moves = !policy.reduceMotion] () mutable {
@@ -264,7 +264,7 @@ void Desktop::refresh(bool animated) {
     note("playing %d visible %d awake %d saver %d still %d resting %d plugged in %d: moving %d", policy.playing, policy.visible, policy.displayAwake, policy.lowPower, policy.reduceMotion, policy.resting, policy.pluggedIn, policy.mayMove());
     ear.follow(wantBars && policy.mayMove() ? std::optional(player) : std::nullopt);
     placeNeedle(); stage->update(policy.playing, policy.mayMove(), animated && policy.visible && policy.displayAwake && !policy.reduceMotion);
-    if (lands && !notes.empty() && sceneSeen && policy.displayAwake) drawNotes(true);
+    if (landsHere() && !notes.empty() && sceneSeen && policy.displayAwake) drawNotes(true);
 }
 
 // MARK: being covered

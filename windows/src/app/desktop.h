@@ -47,10 +47,12 @@ private:
     unsigned waiting = 0; bool waitingAnimated = false; int opening = 0, attempts = 0;
     Ear ear; Player player = Player::spotify; bool hasPlayer = false;
     NeedleState needle; NeedleButton button; HWND holder = nullptr; std::string shownRoom; bool wantNeedleSound = true; double opened = 0; UINT_PTR dropTimer = 0, patience = 0;
-    Post& letters; std::vector<Record> notes; bool lands = false; std::optional<Track> noted; int drawn = 0; NeedleButton pile;      // the note on top comes first
+    Post& letters; std::vector<Record> notes; std::optional<Track> lands, noted; int drawn = 0; NeedleButton pile;      // the note on top comes first
     void turnNotes();
     void drawNotes(bool animated);
     void touchNeedle();
+    /// A note is to be seen landing on the sleeve that is there now, not on the one of the song before.
+    bool landsHere() const { return lands && lands == noted; }
     void land(bool byHand);
     void tell(bool on);
     void placeNeedle();
