@@ -170,7 +170,7 @@ function pick(box, name, value, text, change) {
 RECORDS.forEach(([, artist, album], n) => { pick($('crate'), 'record', n, Object.assign(new Image(), { src: `img/art${n}.webp`, width: 320, height: 320, alt: `${album} by ${artist}` }), () => { record = n; draw(); setPlaying(true) }).checked = !n })
 const walls = {}; let shown, above = 0
 for (const [id, name] of Object.entries(SCENES)) {
-  const img = Object.assign(new Image(), { alt: `The record player in ${name}`, width: 2560, height: 1664, decoding: 'async' }), box = document.createElement('div'), pic = document.createElement('picture')
+  const img = Object.assign(new Image(), { alt: `Spindle, a desktop turntable, in the ${name} room`, width: 2560, height: 1664, decoding: 'async' }), box = document.createElement('div'), pic = document.createElement('picture')
   const from = (type, media, file) => Object.assign(document.createElement('source'), { type, media, srcset: `img/${id}/${file}` }), slim = '(max-width: 760px) and (max-aspect-ratio: 9/10)'
   img.style.backgroundImage = `url(img/${id}/room-tiny.webp)`; box.append(pic); $('walls').append(box)       // a blur of the room, until the real one is here
   walls[id] = { box, pic, ready: () => { if (!img.src) { pic.append(from('image/avif', slim, 'room-small.avif'), from('image/webp', slim, 'room-small.webp'), from('image/avif', '', 'room.avif'), img); img.src = `img/${id}/room.webp` } return img.decode().catch(() => {}) } }

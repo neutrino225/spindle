@@ -100,6 +100,17 @@ h1 span{display:block;overflow:hidden;padding:.06em .08em .14em 0}h1 i{display:b
 #picker label{position:relative;display:flex;align-items:center;min-height:3.5rem;padding:0 1.75rem .1rem;border-radius:99rem;box-shadow:inset 0 0 0 1.5px var(--bone);background:color-mix(in srgb,var(--black) 55%,transparent);font:700 1.125rem/1 var(--head);cursor:pointer;transition:background-color .2s,color .2s}
 #picker input{position:absolute;inset:0;opacity:0;cursor:pointer}#picker label:has(:checked){background:var(--bone);color:var(--black)}#picker label:has(:focus-visible){outline:3px solid var(--ember);outline-offset:3px}
 
+/* a record in its sleeve with a note on it: here, and on the page that opens one */
+.jacket{--s:min(40vw,62svh,40rem);position:relative;justify-self:center;width:var(--s);aspect-ratio:1;margin:0 calc(var(--s)*.16) 0 calc(var(--s)*.08)}
+.jacket img{position:relative;width:100%;height:100%;object-fit:cover}.jacket::before{content:"";position:absolute;inset:0;z-index:0;background:var(--oxblood);box-shadow:0 1.9rem 3.7rem color-mix(in srgb,var(--black) 70%,transparent)}
+.vinyl{position:absolute;left:21%;top:2%;width:96%;height:96%;border-radius:50%;z-index:0;background:conic-gradient(from 25deg,#0000 0 6%,color-mix(in srgb,var(--dust) 22%,#0000) 11%,#0000 17% 53%,color-mix(in srgb,var(--dust) 18%,#0000) 60%,#0000 67%),repeating-radial-gradient(closest-side,var(--oxblood) 0 1px,var(--black) 1.5px 4px);box-shadow:0 1.2rem 2.5rem color-mix(in srgb,var(--black) 60%,transparent)}
+.jacket::before{z-index:0}.jacket img,.jacket .slip{z-index:1}
+.slip{--hand:"Bradley Hand","Segoe Print","Ink Free",cursive;position:absolute;left:-7%;bottom:-8%;width:50%;aspect-ratio:1.06;display:flex;flex-direction:column;justify-content:space-between;padding:6.4% 4.2% 2.6%;rotate:-4deg;color:#111a3a;font:700 calc(var(--s)*.06)/1.12 var(--hand);overflow-wrap:anywhere;border-radius:1px 1px 9px 4px/1px 1px 6px 3px;
+  background:linear-gradient(176deg,#0003,#0001 14%,transparent 17% 62%,#fff3 88%,#0002),#f0cd70;box-shadow:0 .9rem 1.3rem color-mix(in srgb,var(--black) 50%,transparent),0 1px 2px #0006}
+.slip[hidden]{display:none}.slip i{align-self:end;font-style:normal}.slip.long{font-size:calc(var(--s)*.05)}
+.send{padding-block:var(--gap);overflow:hidden;background:radial-gradient(62% 58% at 28% 50%,var(--rust),#4f2018 42%,var(--oxblood) 74%,transparent)}.send .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:center;gap:clamp(2rem,7vw,8rem)}.send .jacket{--s:min(36vw,58svh,34rem)}
+.send .lead{max-width:27em;margin:1.6rem 0 1rem}.send .lead+p{max-width:32em}.send .button{margin-top:2rem}
+
 /* the offer, on the glow */
 .get{position:relative;min-height:112svh;display:grid;align-items:center;overflow:hidden}
 .get::before{content:"";position:absolute;inset:0;background:var(--glow);transform-origin:50% 100%}
@@ -184,6 +195,7 @@ footer{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem clamp(1.5rem,5v
   .menubar{height:1.9rem;font-size:.8rem;gap:.9rem;padding:0 .9rem}.menubar svg{width:1rem}.menubar span:not(:last-child){display:none}
   .note{left:38%;top:24%;width:13.5rem;height:10.5rem;border-radius:.7rem}.note p{padding:.1rem 1.1rem;font-size:.95rem;line-height:1.55}.note b{font-size:1.2rem}.lights{padding:.7rem}.lights i{width:.65rem;height:.65rem}
   dl,footer{grid-template-columns:minmax(0,1fr)}.sleeve{display:block;min-height:0}.sleeve::before,.sleeve::after{content:none}.install li{padding:1rem 0}.install li>p{padding-left:0}.pic{position:static;display:none;height:15rem;margin-top:1rem;border-radius:3px;background:linear-gradient(to top,var(--rust),var(--oxblood) 80%)}[aria-current]~.pic{display:flex}.pic:not(.drop,.room){height:16.5rem}.give .disc{top:auto;bottom:-13rem;translate:none;right:-7rem;width:24rem}.give .wrap{padding-bottom:15rem}
+  .send{background:radial-gradient(120% 42% at 45% 28%,var(--rust),#4f2018 42%,var(--oxblood) 74%,transparent)}.send .wrap{grid-template-columns:1fr;gap:4.5rem}.send .jacket{--s:min(74vw,44svh);justify-self:start;margin:0 0 0 5vw}
   .walls img{object-position:46% 100%;background-position:46% 100%}.chapter.left{top:62svh;bottom:auto}.chapter.low{bottom:13svh}#picker{gap:.5rem}#picker label{flex:1 1 auto;justify-content:center;padding-inline:.5rem;font-size:1rem;white-space:nowrap}
   .get .wrap{padding-bottom:14rem}.get .button{padding-inline:1.75rem;font-size:1.1875rem}.get .pick>.button{padding-inline:1.4rem 1rem;font-size:1.0625rem;white-space:nowrap}.get .lead{text-wrap:balance}
 }

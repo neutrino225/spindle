@@ -3,22 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spindle, a record player for your desktop</title>
-<meta name="description" content="Spindle is a record player that lives on your desktop and plays along with Spotify and Apple Music. Free, for Mac and Windows.">
+<title>Spindle, a desktop turntable for Spotify and Apple Music</title>
+<meta name="description" content="A realistic record player that sits behind your desktop icons and plays along with Spotify and Apple Music. Free and open source, for Mac and Windows.">
 <meta name="theme-color" content="#0b0505">
 <link rel="canonical" href="https://spindleapp.vercel.app/">
-<meta property="og:title" content="Spindle, a record player for your desktop">
+<meta property="og:site_name" content="Spindle">
+<meta property="og:title" content="Spindle, a desktop turntable for Spotify and Apple Music">
 <meta property="og:description" content="It plays along with Spotify and Apple Music. Free, for Mac and Windows.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://spindleapp.vercel.app/">
 <meta property="og:image" content="https://spindleapp.vercel.app/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A turntable playing a record on a desk by a window">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="icon.svg">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" as="image" href="img/rain/base.webp" media="(min-width:761px)" fetchpriority="high">
 <link rel="preload" as="image" href="img/rain/base-small.webp" media="(max-width:760px)" fetchpriority="high">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+  {"@type":"WebSite","@id":"https://spindleapp.vercel.app/#site","name":"Spindle","url":"https://spindleapp.vercel.app/"},
+  {"@type":"SoftwareApplication","name":"Spindle","url":"https://spindleapp.vercel.app/","description":"A realistic record player that sits behind your desktop icons and plays along with Spotify and Apple Music. Free and open source, for Mac and Windows.","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 14 or later, Windows 10, Windows 11","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://spindleapp.vercel.app/share.jpg","downloadUrl":"https://spindleapp.vercel.app/#get","releaseNotes":"https://spindleapp.vercel.app/changelog","license":"https://opensource.org/license/mit","sameAs":"https://github.com/neutrino225/spindle"}
+]}
+</script>
 </head>
 <body>
 <a class="skip" href="#get">Skip to download</a>
@@ -56,7 +66,7 @@
 
     <div class="open wrap on" data-chapter="0">
       <h1><span><i>Put a record on.</i></span></h1>
-      <p class="lead">Spindle is a record player that lives on your desktop and plays along with Spotify and Apple Music.</p>
+      <p class="lead">Spindle is a turntable for your desktop. It plays along with Spotify and Apple Music, on Mac and Windows.</p>
       <div class="buy"><a class="button" href="#get">Download, it’s free</a></div>
     </div>
     <div class="chapter left" data-chapter="1">
@@ -110,6 +120,18 @@
     <fieldset id="picker"><legend>Room</legend></fieldset>
   </div>
 </section>
+
+<section class="send" id="send"><div class="wrap">
+  <div class="jacket" aria-hidden="true"><span class="vinyl"></span><img src="img/sleeve.webp" width="900" height="900" loading="lazy" alt="">
+    <div class="slip">This one always makes me think of your kitchen.<i>Sam</i></div>
+  </div>
+  <div>
+    <h2>Send someone a&nbsp;record.</h2>
+    <p class="lead">Playing something they’d love? Write a note, send them the link, and it lands on their turntable with your note on the sleeve.</p>
+    <p>No Spindle? They can still read your note and play the song in Spotify or Apple Music.</p>
+    <a class="button line" href="/r#t=Harlem&amp;a=Bill%20Withers&amp;l=Just%20As%20I%20Am&amp;n=This%20one%20always%20makes%20me%20think%20of%20your%20kitchen.&amp;b=Sam">Open this one</a>
+  </div>
+</div></section>
 
 <section class="stuck" id="notes" hidden>
   <svg aria-hidden="true"><filter id="plaster"><feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="5" seed="4"/><feDiffuseLighting lighting-color="#fff" surfaceScale="1.6" diffuseConstant="1.05"><feDistantLight azimuth="235" elevation="52"/></feDiffuseLighting></filter><rect width="100%" height="100%" filter="url(#plaster)"/></svg>
@@ -201,8 +223,10 @@
   <h2>Quick questions</h2>
   <dl>
     <div><dt>Does it play the music?</dt><dd>No, Spotify or Apple Music does.</dd></div>
+    <div><dt>Is it a wallpaper?</dt><dd>It sits where your wallpaper does, behind your icons and windows. But it’s a real app, so the record spins and the needle drops with your music.</dd></div>
     <div><dt>Which screen does it use?</dt><dd>Your monitor, or your computer’s own if there isn’t one. If you have two monitors, it’s the one that isn’t your main screen.</dd></div>
     <div><dt>What does it know?</dt><dd>Only what’s playing. It goes online for covers and, if you turn them on, lyrics from <a href="https://lrclib.net/">LRCLIB</a>. If you turn on the visualizer, it listens to the music to move the bars and never keeps the sound.</dd></div>
+    <div><dt>Why does my computer warn me?</dt><dd>Apple and Microsoft haven’t checked Spindle yet. The <a href="#opening">steps above</a> show how to open it, and <a href="https://github.com/neutrino225/spindle">the code</a> is there for anyone to read.</dd></div>
     <div><dt>How do I update it?</dt><dd>One click in Spindle’s menu when a new version is out, or let it update by itself. It checks with GitHub once a day, which you can turn off.</dd></div>
   </dl>
 </section>
