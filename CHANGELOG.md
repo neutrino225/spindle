@@ -2,7 +2,7 @@
 
 Every version, newest first. Download any version from [Releases](https://github.com/neutrino225/spindle/releases).
 
-## Coming next
+## 1.6.0, 2 January 2027
 
 **Send a record to a friend.**
 
