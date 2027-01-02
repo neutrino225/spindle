@@ -85,6 +85,7 @@ int MenuLayout::move(int from, Key k) const {
     return stops[(first + std::max(to, -1) + n) % n];
 }
 
+bool isSwitch(Item i) { return i == Item::battery || i == Item::lyrics || i == Item::needle || i == Item::bars || i == Item::login || i == Item::checking || i == Item::automatic; }
 std::string MenuState::title() const { return !track ? "Nothing playing" : track->title.empty() ? track->album : track->title; }
 std::string MenuState::artist() const { return track ? track->artist : "Try Spotify or Apple Music"; }
 std::string MenuState::label(const MenuRow& r) const {
@@ -142,7 +143,7 @@ Image drawMenu(const MenuLayout& l, const MenuState& s, const Theme& t, float k,
         } else {
             bool off = s.isOff(r); if ((hot || down) && !off) c.round(px(b), 4 * k, down ? t.press : t.hover);
             if (hot && s.keys) c.ring(px(b).inset(1 * k), 3 * k, 2 * k, t.text);
-            if (r.item == Item::update) c.disc((b.x + 17) * k, (b.y + 17) * k, 3.5f * k, t.accent);      // the same dot as on the icon by the clock
+            if (r.item == Item::update) c.disc((b.x + 17) * k, (b.y + 17) * k, 3.5f * k, off ? t.faint : t.accent);      // the same dot as on the icon by the clock
             if (s.isChecked(r)) {
                 float x = (b.x + 12) * k, y = (b.y + 17) * k; c.line(x, y, x + 3.6f * k, y + 3.8f * k, 1.4f * k, t.text); c.line(x + 3.6f * k, y + 3.8f * k, x + 10.6f * k, y - 4.2f * k, 1.4f * k, t.text);
             }

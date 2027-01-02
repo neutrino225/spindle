@@ -37,7 +37,7 @@ private let log = Logger(subsystem: "io.github.neutrino225.spindle", category: "
     private let crackle = Crackle()
     /// Tells the player to play or to pause.
     var onNeedle: ((Player, Bool) async -> Bool)?
-    var needleSound = UserDefaults.standard.bool(forKey: "needleSound") { didSet { UserDefaults.standard.set(needleSound, forKey: "needleSound"); if needleSound { crackle.play() } else { crackle.stop() } } }
+    var needleSound = UserDefaults.standard.object(forKey: "needleSound") as? Bool ?? true { didSet { UserDefaults.standard.set(needleSound, forKey: "needleSound"); if needleSound { crackle.play() } else { crackle.stop() } } }
 
     /// The notes that came with the song on the sleeve, the one on top first.
     private(set) var notes: [Record] = []

@@ -68,7 +68,7 @@ static HMONITOR chooseMonitor(RECT& area) {
 Desktop::Desktop(const std::string& scenes, const std::string& support, CoverKeeper::Load load, LyricsFollower::World world, Post& post)
     : rooms(Room::available(scenes)), lyrics(std::move(world)), covers(std::move(load), readPicture(support + "/pile.png", 720)), pileFile(support + "/pile.png"), letters(post) {
     self = this; const Room* r = Room::pick(narrow(setting(L"Room").c_str()), rooms); if (r) room = r->id;
-    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; wantBars = setting(L"ShowVisualizer") == L"1"; wantNeedleSound = setting(L"NeedleSound") == L"1"; opened = seconds(); button.onClick = [this] { touchNeedle(); }; pile.onClick = [this] { turnNotes(); }; ear.onDots = [this](const std::vector<bool>& on) { if (stage) stage->bars(on); }; lyrics.onChange = [this] { drawLine(true); };
+    policy.spinOnBattery = setting(L"SpinOnBattery") == L"1"; wantLyrics = setting(L"ShowLyrics") == L"1"; wantBars = setting(L"ShowVisualizer") == L"1"; wantNeedleSound = setting(L"NeedleSound") != L"0"; opened = seconds(); button.onClick = [this] { touchNeedle(); }; pile.onClick = [this] { turnNotes(); }; ear.onDots = [this](const std::vector<bool>& on) { if (stage) stage->bars(on); }; lyrics.onChange = [this] { drawLine(true); };
     WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.lpszClassName = className; RegisterClassW(&c);
     covers.onChange = [this](unsigned parts) {
         if (parts & Parts::pile) disk.run([p = covers.pile, f = pileFile] { if (p) savePicture(*p, f); });

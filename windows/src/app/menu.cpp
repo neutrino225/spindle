@@ -33,9 +33,9 @@ void Menu::open(MenuState s, const RECT& icon) {
     scale = float(GetDpiForWindow(hwnd)) / 96; int w = int(std::lround(MenuLayout::width * scale)), h = int(std::lround(layout->height * scale));
     frame(); DWORD round = 2; DwmSetWindowAttribute(hwnd, 33, &round, sizeof round);     // dark frame; round corners on Windows 11
     for (int n = 0; n < int(layout->rows.size()); n++) {
-        const MenuRow& r = layout->rows[n]; bool song = r.item == Item::song; DWORD kind = r.item == Item::room ? BS_RADIOBUTTON : r.item == Item::battery || r.item == Item::lyrics || r.item == Item::needle || r.item == Item::bars || r.item == Item::login || r.item == Item::checking || r.item == Item::automatic ? BS_CHECKBOX : BS_PUSHBUTTON;
+        const MenuRow& r = layout->rows[n]; bool song = r.item == Item::song; DWORD kind = r.item == Item::room ? BS_RADIOBUTTON : isSwitch(r.item) ? BS_CHECKBOX : BS_PUSHBUTTON;
         int x0 = int(std::lround(r.box.x * scale)), y0 = int(std::lround(r.box.y * scale)), x1 = int(std::lround((r.box.x + r.box.w) * scale)), y1 = int(std::lround((r.box.y + r.box.h) * scale));
-        HWND c = CreateWindowExW(0, song ? L"STATIC" : L"BUTTON", wide(state.label(r) + (r.item == Item::lyrics ? ". " + state.lyricsNote() : "")).c_str(), WS_CHILD | WS_VISIBLE | (song ? SS_NOPREFIX : WS_TABSTOP | kind), x0, y0, x1 - x0, y1 - y0, hwnd, HMENU(INT_PTR(n + 1)), GetModuleHandleW(nullptr), nullptr);
+        HWND c = CreateWindowExW(0, song ? L"STATIC" : L"BUTTON", spoken(state, r).c_str(), WS_CHILD | WS_VISIBLE | (song ? SS_NOPREFIX : WS_TABSTOP | kind), x0, y0, x1 - x0, y1 - y0, hwnd, HMENU(INT_PTR(n + 1)), GetModuleHandleW(nullptr), nullptr);
         if (state.isOff(r)) EnableWindow(c, FALSE);
         if (state.isChecked(r)) SendMessageW(c, BM_SETCHECK, BST_CHECKED, 0);
         SetWindowSubclass(c, rowProc, UINT_PTR(n), DWORD_PTR(this)); rows.push_back(c);
@@ -52,6 +52,16 @@ void Menu::open(MenuState s, const RECT& icon) {
     Rect at = placeMenu({int(icon.left), int(icon.top), int(icon.right), int(icon.bottom)}, {int(i.rcWork.left), int(i.rcWork.top), int(i.rcWork.right), int(i.rcWork.bottom)}, w, h, int(8 * scale));
     SetWindowPos(hwnd, HWND_TOPMOST, at.x0, at.y0, w, h, SWP_SHOWWINDOW); SetForegroundWindow(hwnd); SetFocus(hwnd);
 }
+std::wstring Menu::spoken(const MenuState& s, const MenuRow& r) { return wide(s.label(r) + (r.item == Item::lyrics ? ". " + s.lyricsNote() : "")); }
+void Menu::refresh(const std::function<void(MenuState&)>& read) {
+    if (!hwnd || state.listing) return;
+    read(state);
+    for (size_t k = 0; k < rows.size(); k++) if (const MenuRow& r = layout->rows[k]; isSwitch(r.item) || r.item == Item::update) {
+        EnableWindow(rows[k], !state.isOff(r)); if (isSwitch(r.item)) SendMessageW(rows[k], BM_SETCHECK, state.isChecked(r) ? BST_CHECKED : BST_UNCHECKED, 0);
+        if (r.item == Item::lyrics) SetWindowTextW(rows[k], spoken(state, r).c_str());
+    }
+    redraw();
+}
 void Menu::close() {
     if (!hwnd) return;
     HWND h = std::exchange(hwnd, nullptr); closedAt = GetTickCount64(); DestroyWindow(h); rows.clear(); layout.reset(); state = {}; picture = {}; tracking = false;     // keeps nothing while closed
@@ -67,7 +77,8 @@ void Menu::pick(int i) {
         for (size_t k = 0; k < rows.size(); k++) if (layout->rows[k].item == Item::room) SendMessageW(rows[k], BM_SETCHECK, layout->rows[k].index == r.index, 0);
         state.room = r.index; redraw(); onPick(r.item, r.index); return;
     }
-    close(); onPick(r.item, r.index);
+    if (!isSwitch(r.item)) close();
+    onPick(r.item, r.index);
 }
 
 LRESULT Menu::row(int i, HWND h, UINT m, WPARAM w, LPARAM l) {

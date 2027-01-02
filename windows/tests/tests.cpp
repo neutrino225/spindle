@@ -223,6 +223,9 @@ TEST(needle_agreesWithThePlayer) {
 TEST(menu_offersToInstallUpdates) {
     using K = MenuLayout::Key; MenuLayout l(3, true, true), old(3, true); CHECK(l.rows.size() == old.rows.size() + 1 && l.height > old.height); std::set<int> seen; int at = -1; for (int i = 0; i < 20; i++) seen.insert(at = l.move(at, K::down)); CHECK(seen.size() == l.rows.size() - 3);      // all but the song and two of the three rooms
     MenuState s; s.update = "1.2.0"; s.installs = true; MenuRow u{Item::update, 0, {}}, a{Item::automatic, 0, {}}; CHECK(s.label(u) == "Update to Spindle 1.2.0"); s.updating = true; CHECK(s.label(u) == "Updating to Spindle 1.2.0…"); CHECK(s.label(a) == "Install Updates Automatically" && !s.isChecked(a)); s.automatic = true; CHECK(s.isChecked(a));
+    CHECK(!s.isOff(a) && !s.isOff(u)); s.checking = false; CHECK(s.isOff(a) && s.isOff(u));      // they stay in their place, but do nothing
+    for (Item i : {Item::battery, Item::lyrics, Item::needle, Item::bars, Item::login, Item::checking, Item::automatic}) CHECK(isSwitch(i));
+    for (Item i : {Item::room, Item::send, Item::records, Item::update, Item::visible, Item::quit}) CHECK(!isSwitch(i));
 }
 TEST(updates_sayHowToCheckTheDownload) {
     auto read = [](const std::string& digest, const char* size = "65275235") { return Updates::read("1.0.0", std::string("{\"tag_name\":\"v1.1.0\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"Spindle-Setup.exe\",\"state\":\"uploaded\",\"size\":") + size + ",\"digest\":" + digest + "}]}"); };

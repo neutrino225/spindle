@@ -13,6 +13,8 @@ class Menu {
 public:
     std::function<void(Item, int)> onPick;
     void open(MenuState s, const RECT& icon);
+    /// Shows the switches as they are now, without opening again.
+    void refresh(const std::function<void(MenuState&)>& read);
     void close();
     bool isOpen() const { return hwnd; }
     /// Just closed by the click that would open it again.
@@ -23,6 +25,7 @@ private:
     void follow();
     void redraw();
     void pick(int i);
+    static std::wstring spoken(const MenuState& s, const MenuRow& r);
     void light(int i, bool keys);
     LRESULT row(int i, HWND h, UINT m, WPARAM w, LPARAM l);
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);

@@ -32,6 +32,8 @@ struct Theme {
 };
 
 enum class Item { update, song, room, send, records, back, record, discard, older, battery, lyrics, needle, bars, login, checking, automatic, visible, quit };
+/// Something to switch on or off. The menu stays open for these, so you can change more than one.
+bool isSwitch(Item i);
 struct MenuRow { Item item; int index; RectF box; };      // in 96 dpi units
 struct MenuLayout {
     static constexpr float width = 296;
@@ -55,7 +57,8 @@ struct MenuState {
     std::string title() const, artist() const;
     const Shelf::Kept& kept(const MenuRow& r) const { return records[size_t(first + r.index)]; }
     std::string about(const Record& r) const;
-    bool isOff(const MenuRow& r) const { return r.item == Item::send && !track; }
+    /// Shown but not for picking. What hangs on looking for updates stays in its place, so no row moves under the mouse.
+    bool isOff(const MenuRow& r) const { return (r.item == Item::send && !track) || (!checking && (r.item == Item::automatic || r.item == Item::update)); }
     std::string label(const MenuRow& r) const;
     std::string lyricsNote() const;
     bool isChecked(const MenuRow& r) const;

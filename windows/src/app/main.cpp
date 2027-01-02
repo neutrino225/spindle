@@ -108,9 +108,10 @@ private:
         if (menu.justClosed()) return;
         showMenu(-1);
     }
+    void switches(MenuState& s) { s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.lyrics = desktop->showLyrics(); s.bars = desktop->showBars(); s.needle = desktop->needleSound(); s.automatic = installsItself(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); }
     /// The menu, or from `first` on the records people sent.
     void showMenu(int first) {
-        MenuState s; s.records = post_.shelf().all; s.fresh = post_.shelf().fresh(); s.listing = first >= 0 && !s.records.empty(); s.first = s.listing && first < int(s.records.size()) ? first : 0; listed = s.records; page = s.first; s.track = desktop->track(); s.cover = desktop->cover(); if (!s.listing) s.rooms = desktop->rooms; s.battery = desktop->spinOnBattery(); s.login = opensAtLogin(); s.shown = desktop->shown(); s.lyrics = desktop->showLyrics(); s.bars = desktop->showBars(); s.needle = desktop->needleSound(); s.updating = updating; s.installs = canUpdate(); s.offersAutomatic = updates.isOn() && canReplaceItself(); s.automatic = installsItself(); s.missing = s.lyrics && desktop->lyrics.isMissing(); s.checking = updates.isOn(); s.update = updates.available().value_or("");
+        MenuState s; s.records = post_.shelf().all; s.fresh = post_.shelf().fresh(); s.listing = first >= 0 && !s.records.empty(); s.first = s.listing && first < int(s.records.size()) ? first : 0; listed = s.records; page = s.first; s.track = desktop->track(); s.cover = desktop->cover(); if (!s.listing) s.rooms = desktop->rooms; switches(s); s.shown = desktop->shown(); s.updating = updating; s.installs = canUpdate(); s.offersAutomatic = canReplaceItself(); s.update = updates.available().value_or("");
         for (size_t i = 0; i < s.rooms.size(); i++) { s.pictures.push_back(readPicture(s.rooms[i].folder + "/room.jpg", 480)); if (s.rooms[i].id == desktop->room) s.room = int(i); }
         NOTIFYICONIDENTIFIER id{}; id.cbSize = sizeof id; id.hWnd = mainWindow; id.uID = 1; RECT r;
         if (FAILED(Shell_NotifyIconGetRect(&id, &r))) { POINT p; GetCursorPos(&p); r = {p.x, p.y, p.x + 1, p.y + 1}; }
@@ -137,6 +138,7 @@ private:
         case Item::quit: PostQuitMessage(0); break;
         default: break;
         }
+        if (isSwitch(i)) menu.refresh([this](MenuState& s) { switches(s); });
     }
     static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (m == WM_RUN || m == WM_TIMER) { MSG g{h, m, w, l, 0, {}}; runPosted(g); return 0; }      // from someone else's message loop

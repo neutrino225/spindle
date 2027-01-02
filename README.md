@@ -45,7 +45,7 @@ You need an Apple silicon Mac with macOS 14 or later.
 
 Click the arm on your desktop to lift it, and Spotify or Apple Music pauses. Click it again and it lands, and the music plays on. It only takes clicks where you can see it, under all your windows. On a Mac, a desktop icon lying right on the arm can't be clicked there, so move it aside.
 
-Turn on **Needle Drop Sound** in the menu to hear a soft crackle as it lands. If you press play in your music app instead, the crackle lies quietly over the start of the song.
+You hear a soft crackle as it lands. To switch it off, use **Needle Drop Sound** in the menu. If you press play in your music app instead, the crackle lies quietly over the start of the song.
 
 ## Visualizer
 

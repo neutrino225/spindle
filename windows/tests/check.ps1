@@ -26,8 +26,10 @@ function Pick($key) { Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMe
 function Looks { if (Test-Path $looks) { @(Get-Content $looks | Select-String -SimpleMatch 'GET').Count } else { 0 } }
 function Lyrics-Menu($picture) { Menu-Up 8 $picture }
 function Click-Needle($room, $arm, $want = 0) { & $probe needle $room $arm; $r = $LASTEXITCODE; Expect "the arm in $room, $arm, $(if ($want) { 'cannot be clicked through a window' } else { 'takes the click' })" { $r -eq $want } 0 }
-function Menu-Up($steps, $picture) {       # opens the menu, goes up so many rows from the end and presses that one
+function Menu-Open { & $probe send SpindleMenu 0 0 0; $LASTEXITCODE -eq 0 }
+function Menu-Up($steps, $picture, [switch]$Stay) {       # opens the menu, goes up so many rows from the end, presses that one and closes the menu if it is still open
     Send Spindle 0x8002 0 0x400; Start-Sleep 1; foreach ($i in 1..$steps) { Send SpindleMenu 0x100 0x26; Start-Sleep -Milliseconds 150 }; if ($picture) { Shot $picture }; Send SpindleMenu 0x100 0x0D; Start-Sleep 1
+    if (-not $Stay -and (Menu-Open)) { Send SpindleMenu 0x100 0x1B; Start-Sleep 1 }
 }
 function Tell($line) { $player.StandardInput.WriteLine($line); $r = $player.StandardOutput.ReadLine(); if ($r -ne 'ok') { "FAILED  player: $r"; $script:failed++ } }
 
@@ -78,7 +80,9 @@ try {
     Expect 'it comes back after the desktop restarts' { Logged 'shown at' $n } 60; Start-Sleep 3; Shot '8-after-restart'
 
     '--- the needle'
-    Measure-App 'paused'; Menu-Up 7 'needle-menu'; Expect 'its sound is switched on' { (Get-ItemProperty 'HKCU:\Software\Spindle').NeedleSound -eq '1' } 3
+    Measure-App 'paused'; Expect 'nobody has touched its sound' { $null -eq (Get-ItemProperty 'HKCU:\Software\Spindle').NeedleSound } 0
+    Menu-Up 7 'needle-menu' -Stay; Expect 'its sound was on, so a click switches it off' { (Get-ItemProperty 'HKCU:\Software\Spindle').NeedleSound -eq '0' } 3; Expect 'and the menu stays open' { Menu-Open } 0; Shot 'needle-menu-off'; Send SpindleMenu 0x100 0x0D; Expect 'a second click switches it on again' { (Get-ItemProperty 'HKCU:\Software\Spindle').NeedleSound -eq '1' } 3
+    Send SpindleMenu 0x100 0x28; Send SpindleMenu 0x100 0x0D; Expect 'another switch works in the same menu' { (Get-ItemProperty 'HKCU:\Software\Spindle').ShowVisualizer -eq '1' } 3; Start-Sleep 1; Shot 'needle-menu-bars'; Send SpindleMenu 0x100 0x0D; Expect 'and back' { (Get-ItemProperty 'HKCU:\Software\Spindle').ShowVisualizer -eq '0' } 3; Expect 'and it is still open' { Menu-Open } 0; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
     foreach ($r in @(@(0x31, 'gold'), @(0x32, 'rain'), @(0x33, 'dusk'))) {
         Pick $r[0]; Start-Sleep 3; $n = Lines; Click-Needle $r[1] 'up'; Expect 'the arm goes down' { Logged 'arm down' $n }; Expect 'the needle lands' { Logged 'needle: landing' $n } 3; Expect 'then the music starts' { Logged ', playing' $n } 5; Start-Sleep 1; Shot "needle-$($r[1])"
         $n = Lines; Click-Needle $r[1] 'down'; Expect 'the arm lifts' { Logged 'arm up' $n } 3; Expect 'and the music stops' { Logged ', paused' $n } 5; Start-Sleep 2
@@ -94,9 +98,10 @@ try {
     $n = Lines; Start-Process 'spindle://record?t=Harlem&a=Bill%20Withers&n=Play%20it%20loud%21&b=Sam'; Expect 'a second note goes on top' { Logged 'a note is on the sleeve, 1 under it' $n } 8; Start-Sleep 3; Shot 'note-2'
     $n = Lines; & $probe pile | Out-Null; $c = $LASTEXITCODE; Expect 'a click shows the next one' { $c -eq 0 -and (Logged 'the next note' $n) } 3; Start-Sleep 2; Shot 'note-3'
     $n = Lines; Start-Process 'spindle://record?t=Another%20Song&a=Somebody&n=For%20later&b=Maya'; Expect 'a different song waits' { Logged 'records: 3 kept, 1 new' $n } 8; Start-Sleep 1; Expect 'and cuts nothing off' { -not (Logged 'opened a record' $n) } 0
-    Send Spindle 0x8002 0 0x400; Start-Sleep 1; Shot 'records-1-menu'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1; Menu-Up 10; Shot 'records-2-page'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
+    Send Spindle 0x8002 0 0x400; Start-Sleep 1; Shot 'records-1-menu'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1; Menu-Up 10 -Stay; Shot 'records-2-page'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1
     Set-ItemProperty 'HKCU:\Software\Spindle' RecordPage 'http://localhost:8932/r'; $before = @(Get-Process | ForEach-Object Id); $n = Lines; Menu-Up 11; Expect 'the page to send a record opens' { Logged 'opened the page to send a record: 1' $n } 5; Start-Sleep 3
     Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue; Remove-ItemProperty 'HKCU:\Software\Spindle' RecordPage
+    Expect 'the desktop is in view again' { "$(Get-Content $log | Select-String 'player covered|player in view' | Select-Object -Last 1)" -notmatch 'covered' }
     $n = Lines; Tell "play Another Song|Somebody|$Art\1.jpg"; Expect 'its note lands once the song comes on' { Logged 'a note lands' $n } 10; $n = Lines; Tell "play Something Else|Nobody|$Art\2.jpg"; Start-Sleep 3; Shot 'note-4-gone'
     Expect 'all three are kept' { @(Get-Content $shelf).Count -eq 3 -and -not (Select-String -Path $shelf -Pattern '^\*') } 2
     $n = Lines; Start-Process 'spindle://record?a=Nobody'; Start-Process 'spindle://else?t=x'; Start-Sleep 2; Expect 'a link without a record does nothing' { -not (Logged 'a record came' $n) } 0; Tell 'pause'; Start-Sleep 2; Pick 0x31
@@ -104,17 +109,17 @@ try {
     '--- a newer version'
     Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' -ErrorAction SilentlyContinue | Where-Object { (Get-ItemProperty $_.PSPath).ExecutablePath -match 'Spindle\.exe$' } | ForEach-Object { Set-ItemProperty $_.PSPath IsPromoted 1 -Type DWord }      # beside the clock, not behind the arrow
     Set-Content $latest '99.0.0'; $n = Lines; $k = Looks; Menu-Up 4 '11-menu-checking'; Start-Sleep 14; Expect 'switched off, it does not look' { (Looks) -eq $k -and (Get-ItemProperty 'HKCU:\Software\Spindle').CheckForUpdates -eq '0' } 0
-    Menu-Up 3 '12-menu-not-checking'; Expect 'switched on again, it looks soon' { (Looks) -eq $k + 1 } 20; Expect 'and says there is a newer version' { Logged 'newer version: 99.0.0' $n } 3
+    Menu-Up 4 '12-menu-not-checking'; Expect 'switched on again, it looks soon' { (Looks) -eq $k + 1 } 20; Expect 'and says there is a newer version' { Logged 'newer version: 99.0.0' $n } 3
     Expect 'nothing appears over other windows' { -not (Get-Process Spindle).MainWindowHandle -or (Get-Process Spindle).MainWindowHandle -eq 0 } 0
     Start-Sleep 1; Shot '13-newer-tray-light'; & $probe theme dark; Start-Sleep 2; Send Spindle 0x8002 0 0x400; Start-Sleep 1; Shot '14-newer-menu-dark'; & $probe theme light; Start-Sleep 2; Shot '15-newer-menu-light'; Send SpindleMenu 0x100 0x1B; Start-Sleep 1; Measure-App 'newer version'
     $before = @(Get-Process | ForEach-Object Id); Send Spindle 0x8002 0 0x400; Start-Sleep 1; Send SpindleMenu 0x100 0x28; Send SpindleMenu 0x100 0x0D; Expect 'its row opens our own page' { Logged 'opened https://github.com/neutrino225/spindle/releases/tag/v99.0.0: 1' $n }; Start-Sleep 3
     Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Id } | Stop-Process -Force -ErrorAction SilentlyContinue
-    $n = Lines; Menu-Up 4; Expect 'switching off takes the notice away' { Logged 'newer version: none' $n } 3; Shot '16-tray-without-dot'; Menu-Up 3
+    $n = Lines; Menu-Up 4; Expect 'switching off takes the notice away' { Logged 'newer version: none' $n } 3; Shot '16-tray-without-dot'; Menu-Up 4
 
     '--- installing it by itself'
-    $n = Lines; $was = (Get-Process Spindle).Id; Set-Content $latest '99.0.2'; Start-Sleep 1; Menu-Up 4; Menu-Up 3; Expect 'the next one is found' { Logged 'newer version: 99.0.2' $n } 20
+    $n = Lines; $was = (Get-Process Spindle).Id; Set-Content $latest '99.0.2'; Start-Sleep 1; Menu-Up 4; Menu-Up 4; Expect 'the next one is found' { Logged 'newer version: 99.0.2' $n } 20
     Start-Sleep 1; Expect 'nothing is downloaded unasked' { -not (Get-Content $looks | Select-String -SimpleMatch '/download/') } 0; Menu-Up 3 '17-menu-automatic'; Expect 'a damaged download is refused' { Logged 'update: The download was damaged.' $n } 60; Expect 'and Spindle stays open' { (Get-Process Spindle).Id -eq $was -and -not (Test-Path "$env:LOCALAPPDATA\Spindle\Spindle-Update.exe") } 2
-    $n = Lines; Set-Content $latest '99.0.1'; Menu-Up 4; Menu-Up 3; Expect 'a good one is found' { Logged 'newer version: 99.0.1' $n } 20; Set-Content $latest '1.0.0'
+    $n = Lines; Set-Content $latest '99.0.1'; Menu-Up 4; Menu-Up 4; Expect 'a good one is found' { Logged 'newer version: 99.0.1' $n } 20; Set-Content $latest '1.0.0'
     Expect 'it installs itself and opens again' { (Logged 'shown at' $n) -and (Get-Process Spindle -ErrorAction SilentlyContinue).Id -ne $was } 90; Expect 'and clears up' { -not (Test-Path "$env:LOCALAPPDATA\Spindle\Spindle-Update.exe") } 40
 
     '--- updating and removing'

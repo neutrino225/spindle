@@ -46,7 +46,7 @@ private:
     Picture lit; int line = 0; std::shared_ptr<const std::vector<RECT>> icons;       // kept only while a song has words
     unsigned waiting = 0; bool waitingAnimated = false; int opening = 0, attempts = 0;
     Ear ear; Player player = Player::spotify; bool hasPlayer = false;
-    NeedleState needle; NeedleButton button; HWND holder = nullptr; std::string shownRoom; bool wantNeedleSound = false; double opened = 0; UINT_PTR dropTimer = 0, patience = 0;
+    NeedleState needle; NeedleButton button; HWND holder = nullptr; std::string shownRoom; bool wantNeedleSound = true; double opened = 0; UINT_PTR dropTimer = 0, patience = 0;
     Post& letters; std::vector<Record> notes; bool lands = false; std::optional<Track> noted; int drawn = 0; NeedleButton pile;      // the note on top comes first
     void turnNotes();
     void drawNotes(bool animated);
